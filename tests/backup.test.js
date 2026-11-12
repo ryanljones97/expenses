@@ -1,0 +1,94 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildBackup, parseBackup, buildCsv, csvCell } from '../js/backup.js';
+import { defaultCategories } from '../js/categories.js';
+import { defaultDateFor } from '../js/totals.js';
+
+const sample = () => ({
+  incomeCents: 400000,
+  savingsGoalCents: 50000,
+  categories: defaultCategories(),
+  expenses: [
+    { id: 'e1', amountCents: 1250, description: 'Coffee, beans', date: '2026-10-31', categoryId: 'cat-dining', note: 'said "great"', createdAt: '2026-10-31T10:00:00.000Z', updatedAt: '2026-10-31T10:00:00.000Z' },
+    { id: 'e2', amountCents: 9999, description: '=HYPERLINK("x")', date: '2026-11-01', categoryId: 'cat-shopping', note: '' },
+  ],
+  fixed: [
+    { id: 'f1', name: 'Netflix', amountCents: 1549, categoryId: 'cat-other', startMonth: '2026-09', endMonth: null },
+    { id: 'f2', name: 'Gym', amountCents: 4000, categoryId: 'cat-other', startMonth: '2026-08', endMonth: '2026-09' },
+  ],
+});
+const json = (obj) => JSON.stringify(obj);
+
+test('backup round-trips exactly', () => {
+  const data = sample();
+  const parsed = parseBackup(json(buildBackup(data, new Date('2026-11-12T00:00:00Z'))));
+  assert.equal(parsed.incomeCents, data.incomeCents);
+  assert.equal(parsed.savingsGoalCents, data.savingsGoalCents);
+  assert.deepEqual(parsed.categories, data.categories);
+  assert.deepEqual(parsed.fixed, data.fixed);
+  assert.deepEqual(parsed.expenses.map((e) => [e.id, e.amountCents, e.date, e.categoryId]), data.expenses.map((e) => [e.id, e.amountCents, e.date, e.categoryId]));
+  assert.equal(parsed.exportedAt, '2026-11-12T00:00:00.000Z');
+});
+
+test('import rejects files that are not ours or are from the future', () => {
+  assert.throws(() => parseBackup('not json'), /valid JSON/);
+  assert.throws(() => parseBackup(json({ hello: 1 })), /isn’t an Expenses backup/);
+  assert.throws(() => parseBackup(json({ ...buildBackup(sample()), version: 99 })), /newer version/);
+});
+
+test('import rejects float money, bad dates and dangling categories', () => {
+  const bad = (mutate) => { const b = buildBackup(sample()); mutate(b); return () => parseBackup(json(b)); };
+  assert.throws(bad((b) => { b.expenses[0].amountCents = 12.5; }), /whole cents/);
+  assert.throws(bad((b) => { b.expenses[0].amountCents = 0; }), /above 0/);
+  assert.throws(bad((b) => { b.settings.incomeCents = 4000.01; }), /Income/);
+  assert.throws(bad((b) => { b.expenses[0].date = '2026-02-30'; }), /YYYY-MM-DD/);
+  assert.throws(bad((b) => { b.expenses[0].categoryId = 'gone'; }), /category that isn’t in the backup/);
+  assert.throws(bad((b) => { b.fixed[0].categoryId = 'gone'; }), /category that isn’t in the backup/);
+  assert.throws(bad((b) => { b.fixed[1].endMonth = '2026-01'; }), /endMonth/);
+  assert.throws(bad((b) => { b.expenses[1].id = 'e1'; }), /duplicate id/);
+  assert.throws(bad((b) => { b.categories[1].name = 'groceries'; }), /both called/);
+  assert.throws(bad((b) => { b.categories = []; }), /no categories/);
+  assert.throws(bad((b) => { b.settings.savingsGoalCents = 500000; }), /more than income/);
+});
+
+test('import fills colours for categories that lack them and renumbers order', () => {
+  const b = buildBackup(sample());
+  b.categories = [{ id: 'x', name: 'X', order: 5 }, { id: 'y', name: 'Y', order: 2 }];
+  b.expenses = []; b.fixed = [];
+  const parsed = parseBackup(json(b));
+  assert.deepEqual(parsed.categories.map((c) => [c.id, c.order]), [['y', 0], ['x', 1]]);
+  assert.ok(parsed.categories.every((c) => Number.isInteger(c.colorSlot)));
+});
+
+test('csvCell quotes and neutralises formulas', () => {
+  assert.equal(csvCell('plain'), 'plain');
+  assert.equal(csvCell('a,b'), '"a,b"');
+  assert.equal(csvCell('say "hi"'), '"say ""hi"""');
+  assert.equal(csvCell('line\nbreak'), '"line\nbreak"');
+  assert.equal(csvCell('=SUM(A1)'), "'=SUM(A1)");
+  assert.equal(csvCell('@cmd'), "'@cmd");
+});
+
+test('CSV: amounts from cents, fixed items expanded per month, sorted by date', () => {
+  const csv = buildCsv(sample(), '2026-11');
+  assert.ok(csv.startsWith('﻿Date,Month,Description,Category,Amount (USD),Type,Note\r\n'));
+  const lines = csv.trim().split('\r\n').slice(1);
+  assert.deepEqual(lines, [
+    "2026-08-01,2026-08,Gym,Other,40.00,Fixed monthly,",
+    "2026-09-01,2026-09,Gym,Other,40.00,Fixed monthly,",
+    "2026-09-01,2026-09,Netflix,Other,15.49,Fixed monthly,",
+    "2026-10-01,2026-10,Netflix,Other,15.49,Fixed monthly,",
+    '2026-10-31,2026-10,"Coffee, beans",Dining,12.50,Expense,"said ""great"""',
+    "2026-11-01,2026-11,'=HYPERLINK(\"x\"),Shopping,99.99,Expense,",
+    "2026-11-01,2026-11,Netflix,Other,15.49,Fixed monthly,",
+  ].map((l) => l.replace("'=HYPERLINK(\"x\")", '"\'=HYPERLINK(""x"")"')));
+});
+
+test('default date for a new expense follows the month on screen', () => {
+  const today = new Date(2026, 10, 12); // Nov 12 2026, local
+  assert.equal(defaultDateFor('2026-11', today), '2026-11-12');
+  assert.equal(defaultDateFor('2026-02', today), '2026-02-28');
+  assert.equal(defaultDateFor('2024-02', today), '2024-02-29'); // leap year
+  assert.equal(defaultDateFor('2025-12', today), '2025-12-31');
+  assert.equal(defaultDateFor('2027-01', today), '2027-01-01');
+});
