@@ -27,7 +27,7 @@ A phone-first app for simple monthly expense tracking. It installs to your home 
 - *Income* = monthly income + extra income dated in the period.
 - *Spent* = variable expenses dated in the period + fixed expenses for it.
 - *Left to spend* = income − savings goal − spent. It turns yellow below 20% of what's spendable, and red below zero.
-- **Week and Year views:** dated items count where they're dated. Monthly amounts (income, savings goal, fixed expenses) count per month in a year, and by day in a week. For example, a week with 5 days in December gets 5/31 of December's rent. Weeks run Sunday to Saturday.
+- **Week and Year views:** dated items count where they're dated. Monthly amounts (income, savings goal, fixed expenses) count per month in a year. In a week they show as one steady weekly amount, monthly × 12 ÷ 52, so a $2,600 mortgage is $600 every week, even when a week spans two months. A week counts as part of the month holding most of its days (for removed months and start/stop). Weeks run Sunday to Saturday.
 - Fixed expenses count from the month you add them.
 
 **Balance forecast.** With two or more months of balances, it continues your average monthly change (a straight-line fit over the last 12 months) from your latest balance. With only one month, it estimates from your budget instead: income minus spending, with your savings goal going to savings.

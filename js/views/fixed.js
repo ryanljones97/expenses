@@ -62,19 +62,28 @@ async function occurrenceActions(f, month, refreshView) {
 export function fixedTable(groups, total, { mode = 'manage', month, skipped = [], refreshView = refresh } = {}) {
   const rows = [];
   for (const g of groups) {
-    rows.push(h('li', { class: 'group-head' },
-      h('div', { class: 'row' },
-        h('span', { class: `dot c${g.category?.colorSlot ?? -1}`, 'aria-hidden': 'true' }),
-        h('span', { class: 'grow' }, g.category?.name ?? 'Uncategorized'),
-        h('span', { class: 'amount' }, formatCents(g.total)))));
+    // A category with a single item shows as ONE row (dot, item, category name),
+    // not a heading plus an item repeating the same amount.
+    const single = g.items.length === 1;
+    const dot = () => h('span', { class: `dot c${g.category?.colorSlot ?? -1}`, 'aria-hidden': 'true' });
+    if (!single) {
+      rows.push(h('li', { class: 'group-head' },
+        h('div', { class: 'row' },
+          dot(),
+          h('span', { class: 'grow' }, g.category?.name ?? 'Uncategorized'),
+          h('span', { class: 'amount' }, formatCents(g.total)))));
+    }
     for (const f of g.items) {
-      const inner = [
-        h('span', { class: 'grow' }, f.name),
-        h('span', { class: 'amount muted' }, formatCents(amountOf(f))),
-      ];
+      const inner = single
+        ? [dot(),
+          h('span', { class: 'grow' }, f.name, h('small', {}, g.category?.name ?? 'Uncategorized')),
+          h('span', { class: 'amount' }, formatCents(amountOf(f)))]
+        : [h('span', { class: 'grow' }, f.name),
+          h('span', { class: 'amount muted' }, formatCents(amountOf(f)))];
+      const itemClass = single ? 'single' : 'group-item';
       if (mode === 'month') {
         const link = h('button', { type: 'button', class: 'row row-btn', onClick: () => occurrenceActions(f, month, refreshView) }, inner);
-        rows.push(deletableRow(link, {
+        const li = deletableRow(link, {
           label: `Remove ${f.name} for ${monthLabel(month)}`,
           confirm: {
             title: `Remove ${f.name} for ${monthLabel(month)}?`,
@@ -86,16 +95,18 @@ export function fixedTable(groups, total, { mode = 'manage', month, skipped = []
             toast(`${f.name} removed for ${monthLabel(month)}`);
             refreshView();
           },
-        }));
+        });
+        li.classList.add(itemClass);
+        rows.push(li);
       } else if (mode === 'manage') {
         const link = h('a', { class: 'row', href: `#/fixed/${encodeURIComponent(f.id)}` }, inner);
-        rows.push(h('li', { class: 'row-line group-item' }, link,
+        rows.push(h('li', { class: `row-line ${itemClass}` }, link,
           h('button', {
             type: 'button', class: 'icon-btn row-del', 'aria-label': `Remove ${f.name}`,
             onClick: async () => { if (await removeRecurring(f)) refreshView(); },
           }, '✕')));
       } else {
-        rows.push(h('li', { class: 'group-item' },
+        rows.push(h('li', { class: itemClass },
           h('a', { class: 'row', href: `#/fixed/${encodeURIComponent(f.id)}` }, inner,
             h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))));
       }

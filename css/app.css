@@ -373,7 +373,9 @@ p.hint { margin-top: -4px; }
 .row-del { color: var(--muted); font-size: 17px; margin-right: 6px; flex: none; }
 .row-del:hover, .row-del:focus-visible { color: var(--danger); }
 .row-btn { width: 100%; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.fixed-table .row-line .row { padding-left: 40px; }
+.fixed-table .group-item .row { padding-left: 40px; }
+.fixed-table li.single { border-top: 1px solid var(--border); }
+.fixed-table li.single:first-child { border-top: 0; }
 .list li.skipped { opacity: .75; }
 .skipped .row { padding-left: 40px; }
 .restore-btn { min-height: 40px; padding: 0 14px; margin-right: 10px; font-size: 15px; flex: none; }

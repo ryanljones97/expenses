@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   periodRange, periodSummary, monthSummary, shiftPeriod, isCurrentPeriod, periodLabel, monthSlices, prorate,
-  weekStart, defaultDateIn,
+  weekStart, defaultDateIn, weeklyAmount,
 } from '../js/totals.js';
 import { defaultCategories } from '../js/categories.js';
 import { validateIncome } from '../js/expenses.js';
@@ -46,21 +46,44 @@ test('monthly amounts: whole months exact, part months by days', () => {
   assert.equal(prorate(310000, { covered: 7, dim: 31 }), 70000);
 });
 
-test('week view: income and fixed prorated by day; dated items counted exactly', () => {
+test('week view: monthly amounts are one steady weekly figure (× 12 ÷ 52); dated items exact', () => {
   const s = periodSummary({
-    ...base, kind: 'week', anchor: '2026-12-09', // Dec 6-12, all in December (31 days)
+    ...base, kind: 'week', anchor: '2026-12-09', // Dec 6-12
+    savingsGoalCents: 52000,
     expenses: [exp('2026-12-06', 1000), exp('2026-12-12', 500), exp('2026-12-13', 9999)],
     incomes: [inc('2026-12-08', 20000), inc('2026-12-20', 50000)],
-    fixed: [{ id: 'rent', name: 'Rent', amountCents: 155000, categoryId: 'cat-utilities', startMonth: '2026-01' }],
+    fixed: [{ id: 'mortgage', name: 'Mortgage', amountCents: 260000, categoryId: 'cat-utilities', startMonth: '2026-01' }],
   });
-  assert.equal(s.baseIncome, 70000); // 310000 * 7/31
+  assert.equal(s.baseIncome, 71538); // 310000 * 12 / 52
+  assert.equal(s.savingsGoal, 12000); // 52000 * 12 / 52
   assert.equal(s.extraIncomeTotal, 20000);
-  assert.equal(s.income, 90000);
+  assert.equal(s.income, 91538);
   assert.equal(s.variableTotal, 1500); // Dec 13 is next week
-  assert.equal(s.fixedTotal, 35000); // 155000 * 7/31
-  assert.equal(s.fixedItems[0].periodCents, 35000);
-  assert.equal(s.remaining, 90000 - 36500);
-  assert.equal(s.prorated, true);
+  assert.equal(s.fixedTotal, 60000); // 260000 * 12 / 52
+  assert.equal(s.fixedItems.length, 1);
+  assert.equal(s.weekly, true);
+});
+
+test('a week spanning two months shows the SAME weekly amount, once (no month split)', () => {
+  const mortgage = { id: 'm', name: 'Mortgage', amountCents: 260000, categoryId: 'cat-utilities', startMonth: '2026-01' };
+  const across = periodSummary({ ...base, kind: 'week', anchor: '2026-12-01', fixed: [mortgage] }); // Nov 29 - Dec 5
+  const inside = periodSummary({ ...base, kind: 'week', anchor: '2026-12-09', fixed: [mortgage] }); // Dec 6 - 12
+  assert.deepEqual(across.fixedItems.map((f) => [f.id, f.periodCents]), [['m', 60000]]);
+  assert.equal(across.fixedTotal, inside.fixedTotal);
+  assert.equal(across.baseIncome, inside.baseIncome);
+  assert.equal(across.fixedByCategory.length, 1);
+  assert.equal(across.fixedByCategory[0].items.length, 1);
+});
+
+test('a week belongs to the month holding most of its days (start, stop, skipped months)', () => {
+  // Nov 29 - Dec 5: 2 days in November, 5 in December -> December.
+  const week = (f) => periodSummary({ ...base, kind: 'week', anchor: '2026-12-01', fixed: [f] }).fixedTotal;
+  const f = { id: 'x', name: 'Gym', amountCents: 5200, categoryId: 'cat-other', startMonth: '2026-01' };
+  assert.equal(week(f), 1200);
+  assert.equal(week({ ...f, skips: ['2026-12'] }), 0); // removed for December
+  assert.equal(week({ ...f, skips: ['2026-11'] }), 1200); // November skip doesn't matter
+  assert.equal(week({ ...f, endMonth: '2026-11' }), 0); // stopped after November
+  assert.equal(week({ ...f, startMonth: '2026-12' }), 1200); // starts in December
 });
 
 test('year view: 12 months of income; fixed counted per active month', () => {
@@ -77,7 +100,6 @@ test('year view: 12 months of income; fixed counted per active month', () => {
   assert.equal(s.savingsGoal, 50000 * 12);
   assert.equal(s.fixedItems.find((f) => f.id === 'a').periodCents, 4000 * 6);
   assert.equal(s.fixedItems.find((f) => f.id === 'b').periodCents, 1549 * 11); // Feb 2026 skipped
-  assert.equal(s.prorated, false);
 });
 
 test('skipping a fixed expense for one month removes only that month', () => {
@@ -111,4 +133,10 @@ test('validateIncome', () => {
   assert.deepEqual(validateIncome({ amount: '1,200.5', description: ' Bonus ', date: '2026-12-01', note: '' }).income,
     { amountCents: 120050, description: 'Bonus', date: '2026-12-01', note: '' });
   assert.deepEqual(Object.keys(validateIncome({ amount: '0', description: '', date: 'x' }).errors).sort(), ['amount', 'date', 'description']);
+});
+
+test('weeklyAmount: monthly × 12 ÷ 52, in whole cents', () => {
+  assert.equal(weeklyAmount(260000), 60000);
+  assert.equal(weeklyAmount(150000), 34615); // 34615.38...
+  assert.equal(weeklyAmount(0), 0);
 });

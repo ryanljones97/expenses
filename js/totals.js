@@ -169,6 +169,11 @@ export function monthSlices(start, end) {
   return slices;
 }
 
+/** A monthly amount as a steady weekly figure: × 12 months ÷ 52 weeks. */
+export function weeklyAmount(cents) {
+  return Math.round((cents * 12) / 52);
+}
+
 /** A monthly amount's share of a slice: whole months are exact, part months by days. */
 export function prorate(cents, slice) {
   return slice.covered === slice.dim ? cents : Math.round((cents * slice.covered) / slice.dim);
@@ -179,10 +184,12 @@ export function prorate(cents, slice) {
  *
  * - Dated items (variable expenses, extra income) count where they're dated.
  * - Monthly amounts (income, savings goal, fixed expenses) count per month
- *   they apply to; a week gets its days' share of each month it touches.
+ *   they apply to in a month or year. In a week they show as one steady
+ *   weekly amount (monthly × 12 ÷ 52), the same every week; the week belongs to
+ *   the month holding most of its days (for start/stop and skipped months).
  *
- *   income    = monthly income (prorated) + extra income in the period
- *   spendable = income - savings goal (prorated)
+ *   income    = monthly income (for the period) + extra income in the period
+ *   spendable = income - savings goal (for the period)
  *   remaining = spendable - spent       (what's left to spend; drives the colour)
  *   saved     = income - spent          (what you actually keep)
  */
@@ -196,13 +203,21 @@ export function periodSummary({
   const inRange = (iso) => iso >= range.start && iso <= range.end;
   const ordered = [...categories].sort((a, b) => a.order - b.order);
 
+  // How much of a monthly amount counts in this period. `counts(month)` says
+  // whether it applies in a given month (fixed items start, stop and skip).
+  const weekMonth = kind === 'week' ? slices.reduce((a, b) => (b.covered > a.covered ? b : a)).month : null;
+  const share = (cents, counts = () => true) => (kind === 'week'
+    ? (counts(weekMonth) ? weeklyAmount(cents) : 0)
+    : slices.reduce((t, sl) => t + (counts(sl.month) ? prorate(cents, sl) : 0), 0));
+  const appliesIn = (counts) => (kind === 'week' ? counts(weekMonth) : slices.some((sl) => counts(sl.month)));
+
   // Income: the monthly amount for the period, plus extra (ad-hoc) income dated in it.
-  const baseIncome = slices.reduce((t, sl) => t + prorate(incomeCents, sl), 0);
+  const baseIncome = share(incomeCents);
   const extraIncomes = incomes.filter((i) => inRange(i.date))
     .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
   const extraIncomeTotal = sumCents(extraIncomes);
   const income = baseIncome + extraIncomeTotal;
-  const savingsGoal = slices.reduce((t, sl) => t + prorate(savingsGoalCents, sl), 0);
+  const savingsGoal = share(savingsGoalCents);
 
   // Variable (one-off) expenses: one row per category, including empty ones.
   const variable = expenses.filter((e) => inRange(e.date));
@@ -220,15 +235,8 @@ export function periodSummary({
   const fixedSkipped = [];
   for (const f of fixed) {
     assertCents(f.amountCents);
-    let periodCents = 0;
-    let months = 0;
-    for (const sl of slices) {
-      if (fixedCountsIn(f, sl.month)) {
-        periodCents += prorate(f.amountCents, sl);
-        months += 1;
-      }
-    }
-    if (months) fixedItems.push({ ...f, periodCents, months });
+    const counts = (m) => fixedCountsIn(f, m);
+    if (appliesIn(counts)) fixedItems.push({ ...f, periodCents: share(f.amountCents, counts) });
     else if (kind === 'month' && fixedSkippedIn(f, range.month)) fixedSkipped.push(f);
   }
   const groups = new Map();
@@ -253,7 +261,7 @@ export function periodSummary({
   return {
     ...range,
     label: periodLabel(range),
-    prorated: slices.some((sl) => sl.covered !== sl.dim),
+    weekly: kind === 'week', // monthly amounts shown as a weekly equivalent
     income,
     baseIncome,
     extraIncomes,

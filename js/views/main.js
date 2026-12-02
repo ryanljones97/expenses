@@ -71,9 +71,9 @@ function fixedSection(s) {
     : { mode: 'period' });
 }
 
-/** Monthly income (prorated for weeks, ×12 for years), each extra income, + Add, total. */
+/** Monthly income (weekly amount for weeks, ×12 for years), each extra income, + Add, total. */
 function incomeSection(s) {
-  const baseNote = { week: 'Monthly income · this week’s share', month: 'Every month', year: 'Monthly income × 12' }[s.kind];
+  const baseNote = { week: 'Monthly income · weekly amount', month: 'Every month', year: 'Monthly income × 12' }[s.kind];
   const rows = [
     h('li', {}, h('a', { class: 'row', href: '#/settings' },
       h('span', { class: 'grow' }, 'Monthly income', h('small', {}, baseNote)),
@@ -152,7 +152,7 @@ export function mainView() {
         h('span', { class: 'badge' }, STATUS_TEXT[s.status])),
       h('strong', { class: 'big' }, formatCents(s.remaining))),
     s.status === 'over' && h('p', { class: 'over-banner', role: 'alert' }, `Over budget by ${formatCents(-s.remaining)}`),
-    s.prorated && h('p', { class: 'prorate-note' }, 'Monthly amounts (income, savings goal, fixed) are counted by day for this week.'),
+    s.weekly && h('p', { class: 'prorate-note' }, 'Monthly amounts (income, savings goal, fixed) are shown as a weekly amount: × 12 ÷ 52, the same every week.'),
     state.incomeCents === 0 && h('a', { class: 'hint-link', href: '#/settings' }, 'Set your monthly income →'));
 
   const rows = s.byCategory.map(({ category, total, count }) =>
@@ -170,7 +170,7 @@ export function mainView() {
       h('span', { class: 'amount' }, formatCents(s.uncategorized.total)))));
   }
 
-  const fixedTitle = { week: 'Fixed · this week’s share', month: 'Fixed monthly', year: 'Fixed · this year' }[s.kind];
+  const fixedTitle = { week: 'Fixed · weekly', month: 'Fixed monthly', year: 'Fixed · this year' }[s.kind];
   return h('div', { class: 'view' },
     periodToggle(),
     periodNav(),
