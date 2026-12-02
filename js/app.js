@@ -7,7 +7,7 @@ import { expenseFormView } from './views/expense-form.js';
 import { categoriesView } from './views/categories.js';
 import { settingsView } from './views/settings.js';
 import { fixedListView, fixedFormView } from './views/fixed.js';
-import { incomeFormView } from './views/income.js';
+import { incomeFormView, incomeListView } from './views/income.js';
 import { balancesView, balanceFormView } from './views/balances.js';
 
 const routes = [
@@ -18,6 +18,7 @@ const routes = [
   [/^#\/fixed$/, () => fixedListView()],
   [/^#\/fixed\/new$/, () => fixedFormView(null)],
   [/^#\/fixed\/([^/?]+)$/, (m) => fixedFormView(decodeURIComponent(m[1]))],
+  [/^#\/income$/, () => incomeListView()],
   [/^#\/income\/new$/, () => incomeFormView(null)],
   [/^#\/income\/([^/?]+)$/, (m) => incomeFormView(decodeURIComponent(m[1]))],
   [/^#\/balances$/, () => balancesView()],

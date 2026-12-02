@@ -16,6 +16,35 @@ export function addButton(href = '#/expense/new') {
     h('a', { class: 'fab', href }, h('span', { 'aria-hidden': 'true' }, '+'), ' Add expense'));
 }
 
+/**
+ * Small round + in the bottom corner. Tapping it opens a sheet with
+ * "Add expense" and "Add income" (extra income, not your main source).
+ */
+export function addMenuButton() {
+  return h('div', { class: 'fab-group' },
+    h('button', { type: 'button', class: 'fab-plus', 'aria-label': 'Add', 'aria-haspopup': 'dialog', onClick: openAddSheet },
+      h('span', { 'aria-hidden': 'true' }, '+')));
+}
+
+function openAddSheet() {
+  const go = (hash) => { close(); location.hash = hash; };
+  const option = (hash, icon, title, sub) => h('button', { type: 'button', class: 'sheet-option', onClick: () => go(hash) },
+    h('span', { class: `sheet-icon ${icon}`, 'aria-hidden': 'true' }, icon === 'expense' ? '−' : '+'),
+    h('span', { class: 'grow' }, h('strong', {}, title), h('small', {}, sub)),
+    h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
+  const dlg = h('dialog', { class: 'sheet', 'aria-label': 'Add' },
+    h('div', { class: 'sheet-options' },
+      option('#/expense/new', 'expense', 'Add expense', 'Something you spent'),
+      option('#/income/new', 'income', 'Add income', 'Extra income, not your main source')),
+    h('button', { type: 'button', class: 'btn sheet-cancel', onClick: () => close() }, 'Cancel'));
+  function close() { if (dlg.open) dlg.close(); dlg.remove(); }
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  // Tap outside the sheet (on the backdrop) closes it.
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); });
+  document.body.append(dlg);
+  dlg.showModal();
+}
+
 export function field(label, input, error, hint) {
   const id = input.id || `f-${Math.random().toString(36).slice(2, 8)}`;
   input.id = id;

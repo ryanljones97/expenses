@@ -1,10 +1,43 @@
 // Add / edit extra (one-off) income: bonus, refund, side job...
-import { h, back, toast, confirmDialog } from '../dom.js';
+import { h, back, toast, confirmDialog, refresh } from '../dom.js';
 import { state, saveIncome, deleteIncome } from '../store.js';
 import { validateIncome } from '../expenses.js';
 import { centsToInput, formatCents } from '../money.js';
-import { defaultDateIn } from '../totals.js';
-import { topbar, field, viewRange } from './ui.js';
+import { defaultDateIn, periodSummary, periodLabel } from '../totals.js';
+import { topbar, field, viewRange, deletableRow, shortDate } from './ui.js';
+
+/** Income for the week / month / year on the Summary tab: monthly income, each extra income, total. */
+export function incomeListView() {
+  const s = periodSummary({
+    kind: state.period, anchor: state.anchor, incomeCents: state.incomeCents, savingsGoalCents: state.savingsGoalCents,
+    categories: state.categories, expenses: [], fixed: [], incomes: state.incomes,
+  });
+  const baseNote = { week: 'Weekly amount (monthly × 12 ÷ 52)', month: 'Every month', year: 'Monthly income × 12' }[s.kind];
+  const rows = [
+    h('li', {}, h('a', { class: 'row', href: '#/settings' },
+      h('span', { class: 'grow' }, 'Monthly income', h('small', {}, `${baseNote} · change in Settings`)),
+      h('span', { class: s.baseIncome ? 'amount' : 'amount muted' }, formatCents(s.baseIncome)),
+      h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))),
+    ...s.extraIncomes.map((i) => deletableRow(
+      h('a', { class: 'row', href: `#/income/${encodeURIComponent(i.id)}` },
+        h('span', { class: 'grow' }, i.description, h('small', {}, shortDate(i.date), i.note ? ` · ${i.note}` : '')),
+        h('span', { class: 'amount income-amount' }, `+${formatCents(i.amountCents)}`)),
+      {
+        label: `Delete ${i.description}`,
+        confirm: { title: 'Delete this income?', message: `“${i.description}” · ${formatCents(i.amountCents)}\n\nThis can’t be undone.` },
+        onDelete: async () => { await deleteIncome(i.id); toast('Income deleted'); refresh(); },
+      })),
+    h('li', {}, h('div', { class: 'row total-row' },
+      h('span', { class: 'grow' }, 'Total'),
+      h('span', { class: 'amount' }, formatCents(s.income)))),
+  ];
+  return h('div', { class: 'view' },
+    topbar('Income', { backTo: '#/', subtitle: periodLabel(s) }),
+    h('ul', { class: 'list card' }, rows),
+    !s.extraIncomes.length && h('p', { class: 'empty' }, 'No extra income in this period.'),
+    h('div', { class: 'fab-group' },
+      h('a', { class: 'fab', href: '#/income/new' }, h('span', { 'aria-hidden': 'true' }, '+'), ' Add income')));
+}
 
 export function incomeFormView(id) {
   const existing = id ? state.incomes.find((i) => i.id === id) : null;

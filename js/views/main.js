@@ -1,9 +1,9 @@
 // Week / month / year summary: income, spending, remaining, savings, fixed and variable tables.
-import { h, toast, refresh } from '../dom.js';
-import { state, deleteIncome } from '../store.js';
+import { h } from '../dom.js';
+import { state } from '../store.js';
 import { periodSummary } from '../totals.js';
 import { formatCents } from '../money.js';
-import { periodNav, periodToggle, addButton, deletableRow, shortDate, periodWord } from './ui.js';
+import { periodNav, periodToggle, addMenuButton, periodWord } from './ui.js';
 import { fixedTable } from './fixed.js';
 
 const STATUS_TEXT = { ok: 'On track', warn: 'Running low', over: 'Over budget' };
@@ -71,34 +71,6 @@ function fixedSection(s) {
     : { mode: 'period' });
 }
 
-/** Monthly income (weekly amount for weeks, ×12 for years), each extra income, + Add, total. */
-function incomeSection(s) {
-  const baseNote = { week: 'Monthly income · weekly amount', month: 'Every month', year: 'Monthly income × 12' }[s.kind];
-  const rows = [
-    h('li', {}, h('a', { class: 'row', href: '#/settings' },
-      h('span', { class: 'grow' }, 'Monthly income', h('small', {}, baseNote)),
-      h('span', { class: s.baseIncome ? 'amount' : 'amount muted' }, formatCents(s.baseIncome)),
-      h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))),
-    ...s.extraIncomes.map((i) => deletableRow(
-      h('a', { class: 'row', href: `#/income/${encodeURIComponent(i.id)}` },
-        h('span', { class: 'grow' }, i.description, h('small', {}, shortDate(i.date), i.note ? ` · ${i.note}` : '')),
-        h('span', { class: 'amount income-amount' }, `+${formatCents(i.amountCents)}`)),
-      {
-        label: `Delete ${i.description}`,
-        confirm: { title: 'Delete this income?', message: `“${i.description}” · ${formatCents(i.amountCents)}\n\nThis can’t be undone.` },
-        onDelete: async () => { await deleteIncome(i.id); toast('Income deleted'); refresh(); },
-      })),
-    h('li', {}, h('a', { class: 'row add-row-link', href: '#/income/new' },
-      h('span', { class: 'grow' }, '+ Add income', h('small', {}, 'Bonus, refund, side job — one-off amounts')))),
-  ];
-  if (s.extraIncomes.length) {
-    rows.push(h('li', {}, h('div', { class: 'row total-row' },
-      h('span', { class: 'grow' }, 'Total'),
-      h('span', { class: 'amount' }, formatCents(s.income)))));
-  }
-  return h('ul', { class: 'list card' }, rows);
-}
-
 function savingsSection(s) {
   if (s.savings === 'none') {
     return h('a', { class: 'card row savings-empty', href: '#/settings' },
@@ -138,7 +110,9 @@ export function mainView() {
   const hasGoal = s.savingsGoal > 0;
 
   const summary = h('section', { class: `card summary status-${s.status}` },
-    h('div', { class: 'kv' }, h('span', {}, 'Income'), h('strong', {}, formatCents(s.income))),
+    h('a', { class: 'kv link', href: '#/income' },
+      h('span', {}, 'Income', s.extraIncomeTotal > 0 && h('small', { class: 'kv-sub' }, ` incl. +${formatCents(s.extraIncomeTotal)} extra`)),
+      h('strong', {}, formatCents(s.income))),
     hasGoal && h('a', { class: 'kv link', href: '#/settings' }, h('span', {}, 'Savings goal'), h('strong', {}, `−${formatCents(s.savingsGoal)}`)),
     h('div', { class: 'kv' }, h('span', {}, 'Spent'), h('strong', {}, formatCents(s.totalSpent))),
     spendingBar(s),
@@ -175,13 +149,11 @@ export function mainView() {
     periodToggle(),
     periodNav(),
     summary,
-    h('h2', { class: 'section-title' }, 'Income'),
-    incomeSection(s),
     h('h2', { class: 'section-title' }, 'Savings goal'),
     savingsSection(s),
     h('h2', { class: 'section-title' }, fixedTitle),
     fixedSection(s),
     h('h2', { class: 'section-title' }, 'Variable spending by category'),
     h('ul', { class: 'list card' }, rows),
-    addButton());
+    addMenuButton());
 }
