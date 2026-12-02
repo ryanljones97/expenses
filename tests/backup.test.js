@@ -92,3 +92,46 @@ test('default date for a new expense follows the month on screen', () => {
   assert.equal(defaultDateFor('2025-12', today), '2025-12-31');
   assert.equal(defaultDateFor('2027-01', today), '2027-01-01');
 });
+
+test('v2 backup round-trips extra income, balances and skipped months', () => {
+  const data = {
+    ...sample(),
+    fixed: [{ id: 'f1', name: 'Netflix', amountCents: 1549, categoryId: 'cat-other', startMonth: '2026-09', endMonth: null, skips: ['2026-10'] }],
+    incomes: [{ id: 'i1', amountCents: 25000, description: 'Bonus', date: '2026-11-15', note: '' }],
+    balances: [{ id: 'b1', date: '2026-11-30', checkingCents: -1250, savingsCents: 1000000 }],
+  };
+  const parsed = parseBackup(json(buildBackup(data)));
+  assert.deepEqual(parsed.fixed, data.fixed);
+  assert.deepEqual(parsed.incomes.map((i) => [i.id, i.amountCents, i.date]), [['i1', 25000, '2026-11-15']]);
+  assert.deepEqual(parsed.balances.map((b) => [b.date, b.checkingCents, b.savingsCents]), [['2026-11-30', -1250, 1000000]]);
+});
+
+test('v1 backups (before income and balances) still import', () => {
+  const v1 = { ...buildBackup(sample()), version: 1 };
+  delete v1.incomes; delete v1.balances;
+  const parsed = parseBackup(json(v1));
+  assert.deepEqual(parsed.incomes, []);
+  assert.deepEqual(parsed.balances, []);
+  assert.equal(parsed.expenses.length, 2);
+});
+
+test('import rejects bad income, balances and skipped months', () => {
+  const bad = (mutate) => { const b = buildBackup({ ...sample(), incomes: [{ id: 'i', amountCents: 100, description: 'x', date: '2026-01-01' }], balances: [{ id: 'b', date: '2026-01-01', checkingCents: 1, savingsCents: 1 }] }); mutate(b); return () => parseBackup(json(b)); };
+  assert.throws(bad((b) => { b.incomes[0].amountCents = 1.5; }), /whole cents/);
+  assert.throws(bad((b) => { b.balances[0].savingsCents = 0.5; }), /whole cents/);
+  assert.throws(bad((b) => { b.fixed[0].skips = ['Nov']; }), /skipped months/);
+});
+
+test('CSV: extra income rows, and skipped fixed months left out', () => {
+  const csv = buildCsv({
+    categories: defaultCategories(), expenses: [],
+    fixed: [{ id: 'f', name: 'Gym', amountCents: 4000, categoryId: 'cat-other', startMonth: '2026-09', skips: ['2026-10'] }],
+    incomes: [{ id: 'i', amountCents: 25000, description: 'Bonus', date: '2026-10-15', note: '' }],
+  }, '2026-11');
+  const lines = csv.trim().split('\r\n').slice(1);
+  assert.deepEqual(lines, [
+    '2026-09-01,2026-09,Gym,Other,40.00,Fixed monthly,',
+    '2026-10-15,2026-10,Bonus,,250.00,Income,',
+    '2026-11-01,2026-11,Gym,Other,40.00,Fixed monthly,',
+  ]);
+});

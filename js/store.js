@@ -4,7 +4,7 @@ import * as db from './db.js';
 import {
   defaultCategories, addCategory, renameCategory, moveCategory, deleteCategory, makeId, assignColorSlots, cleanName,
 } from './categories.js';
-import { currentMonth, shiftMonth } from './totals.js';
+import { currentMonth, shiftMonth, todayISO, PERIODS } from './totals.js';
 import { assertCents } from './money.js';
 
 export const state = {
@@ -13,10 +13,27 @@ export const state = {
   categories: [],
   expenses: [],
   fixed: [], // fixed monthly expenses (subscriptions, rent, ...)
+  incomes: [], // extra (one-off) income
+  balances: [], // checking/savings entries
   lastBackupAt: null,
-  apiKey: '', // Anthropic key for receipt scanning; on this device only, never in backups
-  month: currentMonth(),
+  // What the Month screen shows: a week, month or year around `anchor`.
+  period: savedPeriod(),
+  anchor: todayISO(),
 };
+
+// The chosen view (week/month/year) is remembered on this device only.
+function savedPeriod() {
+  try {
+    const p = localStorage.getItem('period');
+    return PERIODS.includes(p) ? p : 'month';
+  } catch {
+    return 'month';
+  }
+}
+export function setPeriod(kind) {
+  state.period = kind;
+  try { localStorage.setItem('period', kind); } catch { /* private mode: fine */ }
+}
 
 export async function load() {
   if (!(await db.getSetting('seeded', false))) {
@@ -25,7 +42,7 @@ export async function load() {
       settings: { put: [{ key: 'seeded', value: true }] },
     });
   }
-  const [income, goal, lastBackupAt, apiKey, stored, expenses, fixed] = await Promise.all([
+  const [income, goal, lastBackupAt, oldScanKey, stored, expenses, fixed, incomes, balances] = await Promise.all([
     db.getSetting('incomeCents', 0),
     db.getSetting('savingsGoalCents', 0),
     db.getSetting('lastBackupAt', null),
@@ -33,19 +50,29 @@ export async function load() {
     db.getAll('categories'),
     db.getAll('expenses'),
     db.getAll('fixed'),
+    db.getAll('incomes'),
+    db.getAll('balances'),
   ]);
   // Categories saved before colours existed get one now (once).
   const categories = assignColorSlots(stored);
   const missingColor = categories.filter((c) => c !== stored.find((o) => o.id === c.id));
   if (missingColor.length) await db.write({ categories: { put: missingColor } });
 
+  // Receipt scanning was removed: forget any saved API key and receipt photos.
+  const withPhotos = expenses.filter((e) => 'receipt' in e);
+  if (oldScanKey || withPhotos.length) {
+    for (const e of withPhotos) delete e.receipt;
+    await db.write({ settings: { del: ['anthropicApiKey'] }, expenses: { put: withPhotos } });
+  }
+
   state.incomeCents = income;
   state.savingsGoalCents = goal;
   state.lastBackupAt = lastBackupAt;
-  state.apiKey = apiKey;
   state.categories = categories;
   state.expenses = expenses;
   state.fixed = fixed.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
+  state.incomes = incomes;
+  state.balances = balances.sort((a, b) => b.date.localeCompare(a.date));
 }
 
 export async function setIncome(cents) {
@@ -130,14 +157,66 @@ export async function stopFixed(id) {
   await load();
 }
 
+/** Remove a fixed item for one month only (e.g. a subscription you didn't pay in November). */
+export async function skipFixed(id, month) {
+  const item = state.fixed.find((f) => f.id === id);
+  if (!item) return;
+  const skips = [...new Set([...(item.skips ?? []), month])].sort();
+  await db.write({ fixed: { put: [{ ...item, skips }] } });
+  await load();
+}
+
+export async function unskipFixed(id, month) {
+  const item = state.fixed.find((f) => f.id === id);
+  if (!item) return;
+  await db.write({ fixed: { put: [{ ...item, skips: (item.skips ?? []).filter((m) => m !== month) }] } });
+  await load();
+}
+
+/** Delete a fixed item from every month, past included. */
+export async function deleteFixed(id) {
+  await db.write({ fixed: { del: [id] } });
+  await load();
+}
+
+// --- extra income -----------------------------------------------------------
+
+export async function saveIncome(fields, id) {
+  const existing = id && state.incomes.find((i) => i.id === id);
+  const now = new Date().toISOString();
+  const item = existing
+    ? { ...existing, ...fields, updatedAt: now }
+    : { id: makeId(), ...fields, createdAt: now, updatedAt: now };
+  await db.write({ incomes: { put: [item] } });
+  await load();
+}
+
+export async function deleteIncome(id) {
+  await db.write({ incomes: { del: [id] } });
+  await load();
+}
+
+// --- balances ---------------------------------------------------------------
+
+/** One entry per date: saving a date that already has one replaces it. */
+export async function saveBalance(fields, id) {
+  const sameDate = state.balances.find((b) => b.date === fields.date && b.id !== id);
+  const item = { id: id ?? sameDate?.id ?? makeId(), ...fields, updatedAt: new Date().toISOString() };
+  await db.write({ balances: { put: [item], del: sameDate && id ? [sameDate.id] : [] } });
+  await load();
+}
+
+export async function deleteBalance(id) {
+  await db.write({ balances: { del: [id] } });
+  await load();
+}
+
 // --- backup ---------------------------------------------------------------
 
 /** Plain copy of everything a backup contains. */
 export function snapshot() {
-  const { incomeCents, savingsGoalCents, categories, fixed } = state;
-  // Receipt photos stay on the device: they're not part of backups or CSV.
-  const expenses = state.expenses.map(({ receipt, ...e }) => e);
-  return { incomeCents, savingsGoalCents, categories, expenses, fixed };
+  const { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances } = state;
+  return { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances };
 }
 
 export async function markBackedUp() {
@@ -148,7 +227,7 @@ export async function markBackedUp() {
 
 /**
  * Replace all budget data with a validated backup (from parseBackup), in one
- * transaction. Other settings (e.g. the API key) are left alone.
+ * transaction. Other settings are left alone.
  */
 export async function replaceAll(data) {
   await db.write({
@@ -160,21 +239,8 @@ export async function replaceAll(data) {
     categories: { clear: true, put: data.categories },
     expenses: { clear: true, put: data.expenses },
     fixed: { clear: true, put: data.fixed },
+    incomes: { clear: true, put: data.incomes },
+    balances: { clear: true, put: data.balances },
   });
   await load();
-}
-
-// --- receipt scanning key ---------------------------------------------------
-
-export async function setApiKey(key) {
-  const clean = String(key ?? '').trim();
-  if (!clean) throw new Error('Paste your API key first.');
-  if (/\s/.test(clean)) throw new Error('That doesn’t look like an API key (it has spaces in it).');
-  await db.setSetting('anthropicApiKey', clean);
-  state.apiKey = clean;
-}
-
-export async function removeApiKey() {
-  await db.write({ settings: { del: ['anthropicApiKey'] } });
-  state.apiKey = '';
 }

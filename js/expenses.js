@@ -45,3 +45,16 @@ export function validateFixed(input, categories) {
   if (Object.keys(errors).length) return { errors };
   return { fixed: { name, amountCents, categoryId: input.categoryId } };
 }
+
+/** Extra (one-off) income. input: { amount, description, date, note }. Returns { income } or { errors }. */
+export function validateIncome(input) {
+  const errors = {};
+  const amountCents = parseCents(input.amount);
+  if (amountCents == null) errors.amount = 'Enter an amount like 250.00';
+  else if (amountCents <= 0) errors.amount = 'Amount must be more than $0.00';
+  const description = String(input.description ?? '').trim();
+  if (!description) errors.description = 'Where is it from? e.g. Tax refund';
+  if (!isISODate(input.date)) errors.date = 'Pick a valid date';
+  if (Object.keys(errors).length) return { errors };
+  return { income: { amountCents, description, date: input.date, note: String(input.note ?? '').trim() } };
+}

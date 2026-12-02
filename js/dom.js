@@ -19,6 +19,15 @@ export function h(tag, props = {}, ...children) {
   return el;
 }
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** Like h(), for SVG elements (attributes only; text via a string child). */
+export function svg(tag, attrs = {}, ...children) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null && v !== false) el.setAttribute(k, v);
+  for (const c of children.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
+  return el;
+}
+
 // --- navigation ---------------------------------------------------------
 
 let navigatedInApp = false;
@@ -74,6 +83,15 @@ function openDialog({ title, message, body, buttons }) {
     // Start focus on the safe choice (Cancel), not the destructive one.
     dlg.querySelector('button')?.focus();
   });
+}
+
+/**
+ * Several choices. choices: [{ label, value, kind }]. A Cancel button is added first.
+ * Resolves to the chosen value, or null.
+ */
+export async function choiceDialog({ title, message, choices }) {
+  const result = await openDialog({ title, message, buttons: [{ label: 'Cancel', value: 'cancel' }, ...choices] });
+  return result === 'cancel' ? null : result;
 }
 
 /** Yes/no question. Resolves true only if the confirm button was pressed. */

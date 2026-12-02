@@ -1,9 +1,9 @@
-// Month summary: income, per-category totals, total spent, remaining.
-import { h } from '../dom.js';
-import { state } from '../store.js';
-import { monthSummary } from '../totals.js';
+// Week / month / year summary: income, spending, remaining, savings, fixed and variable tables.
+import { h, toast, refresh } from '../dom.js';
+import { state, deleteIncome } from '../store.js';
+import { periodSummary } from '../totals.js';
 import { formatCents } from '../money.js';
-import { monthNav, addButton } from './ui.js';
+import { periodNav, periodToggle, addButton, deletableRow, shortDate, periodWord } from './ui.js';
 import { fixedTable } from './fixed.js';
 
 const STATUS_TEXT = { ok: 'On track', warn: 'Running low', over: 'Over budget' };
@@ -61,12 +61,42 @@ const SAVINGS = {
 };
 
 function fixedSection(s) {
-  if (!s.fixedItems.length) {
+  if (!s.fixedItems.length && !s.fixedSkipped.length) {
     return h('a', { class: 'card row', href: '#/fixed/new' },
       h('span', { class: 'grow' }, 'Add subscriptions & bills', h('small', {}, 'Rent, Netflix, insurance — counted every month')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
   }
-  return fixedTable(s.fixedByCategory, s.fixedTotal);
+  return fixedTable(s.fixedByCategory, s.fixedTotal, s.kind === 'month'
+    ? { mode: 'month', month: s.month, skipped: s.fixedSkipped }
+    : { mode: 'period' });
+}
+
+/** Monthly income (prorated for weeks, ×12 for years), each extra income, + Add, total. */
+function incomeSection(s) {
+  const baseNote = { week: 'Monthly income · this week’s share', month: 'Every month', year: 'Monthly income × 12' }[s.kind];
+  const rows = [
+    h('li', {}, h('a', { class: 'row', href: '#/settings' },
+      h('span', { class: 'grow' }, 'Monthly income', h('small', {}, baseNote)),
+      h('span', { class: s.baseIncome ? 'amount' : 'amount muted' }, formatCents(s.baseIncome)),
+      h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))),
+    ...s.extraIncomes.map((i) => deletableRow(
+      h('a', { class: 'row', href: `#/income/${encodeURIComponent(i.id)}` },
+        h('span', { class: 'grow' }, i.description, h('small', {}, shortDate(i.date), i.note ? ` · ${i.note}` : '')),
+        h('span', { class: 'amount income-amount' }, `+${formatCents(i.amountCents)}`)),
+      {
+        label: `Delete ${i.description}`,
+        confirm: { title: 'Delete this income?', message: `“${i.description}” · ${formatCents(i.amountCents)}\n\nThis can’t be undone.` },
+        onDelete: async () => { await deleteIncome(i.id); toast('Income deleted'); refresh(); },
+      })),
+    h('li', {}, h('a', { class: 'row add-row-link', href: '#/income/new' },
+      h('span', { class: 'grow' }, '+ Add income', h('small', {}, 'Bonus, refund, side job — one-off amounts')))),
+  ];
+  if (s.extraIncomes.length) {
+    rows.push(h('li', {}, h('div', { class: 'row total-row' },
+      h('span', { class: 'grow' }, 'Total'),
+      h('span', { class: 'amount' }, formatCents(s.income)))));
+  }
+  return h('ul', { class: 'list card' }, rows);
 }
 
 function savingsSection(s) {
@@ -79,7 +109,7 @@ function savingsSection(s) {
   const text = {
     met: [`On track to save ${goal}`, `${formatCents(s.remaining)} left to spend before you touch it`],
     partial: [`Saving ${formatCents(s.saved)} of ${goal}`, `Dipped into savings by ${formatCents(s.savingsGoal - s.saved)}`],
-    missed: ['Nothing saved this month', s.saved < 0 ? `Spent ${formatCents(-s.saved)} more than income` : 'All income is spent'],
+    missed: [`Nothing saved this ${periodWord()}`, s.saved < 0 ? `Spent ${formatCents(-s.saved)} more than income` : 'All income is spent'],
   }[s.savings];
   const { cls, icon } = SAVINGS[s.savings];
 
@@ -90,23 +120,25 @@ function savingsSection(s) {
     h('div', { class: 'savings-head' },
       h('span', { class: 'savings-icon', 'aria-hidden': 'true' }, icon),
       h('span', { class: 'grow' }, h('strong', {}, text[0]), h('small', {}, text[1])),
-      h('span', { class: 'savings-goal' }, `${goal}/mo`)),
+      h('span', { class: 'savings-goal' }, `${goal}/${{ week: 'wk', month: 'mo', year: 'yr' }[s.kind]}`)),
     meter);
 }
 
 export function mainView() {
-  const s = monthSummary({
+  const s = periodSummary({
+    kind: state.period,
+    anchor: state.anchor,
     incomeCents: state.incomeCents,
     savingsGoalCents: state.savingsGoalCents,
     categories: state.categories,
     expenses: state.expenses,
     fixed: state.fixed,
-    month: state.month,
+    incomes: state.incomes,
   });
   const hasGoal = s.savingsGoal > 0;
 
   const summary = h('section', { class: `card summary status-${s.status}` },
-    h('a', { class: 'kv link', href: '#/settings' }, h('span', {}, 'Income'), h('strong', {}, formatCents(s.income))),
+    h('div', { class: 'kv' }, h('span', {}, 'Income'), h('strong', {}, formatCents(s.income))),
     hasGoal && h('a', { class: 'kv link', href: '#/settings' }, h('span', {}, 'Savings goal'), h('strong', {}, `−${formatCents(s.savingsGoal)}`)),
     h('div', { class: 'kv' }, h('span', {}, 'Spent'), h('strong', {}, formatCents(s.totalSpent))),
     spendingBar(s),
@@ -120,7 +152,8 @@ export function mainView() {
         h('span', { class: 'badge' }, STATUS_TEXT[s.status])),
       h('strong', { class: 'big' }, formatCents(s.remaining))),
     s.status === 'over' && h('p', { class: 'over-banner', role: 'alert' }, `Over budget by ${formatCents(-s.remaining)}`),
-    s.income === 0 && h('a', { class: 'hint-link', href: '#/settings' }, 'Set your monthly income →'));
+    s.prorated && h('p', { class: 'prorate-note' }, 'Monthly amounts (income, savings goal, fixed) are counted by day for this week.'),
+    state.incomeCents === 0 && h('a', { class: 'hint-link', href: '#/settings' }, 'Set your monthly income →'));
 
   const rows = s.byCategory.map(({ category, total, count }) =>
     h('li', {},
@@ -137,12 +170,16 @@ export function mainView() {
       h('span', { class: 'amount' }, formatCents(s.uncategorized.total)))));
   }
 
+  const fixedTitle = { week: 'Fixed · this week’s share', month: 'Fixed monthly', year: 'Fixed · this year' }[s.kind];
   return h('div', { class: 'view' },
-    monthNav(),
+    periodToggle(),
+    periodNav(),
     summary,
+    h('h2', { class: 'section-title' }, 'Income'),
+    incomeSection(s),
     h('h2', { class: 'section-title' }, 'Savings goal'),
     savingsSection(s),
-    h('h2', { class: 'section-title' }, 'Fixed monthly'),
+    h('h2', { class: 'section-title' }, fixedTitle),
     fixedSection(s),
     h('h2', { class: 'section-title' }, 'Variable spending by category'),
     h('ul', { class: 'list card' }, rows),

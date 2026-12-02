@@ -7,6 +7,8 @@ import { expenseFormView } from './views/expense-form.js';
 import { categoriesView } from './views/categories.js';
 import { settingsView } from './views/settings.js';
 import { fixedListView, fixedFormView } from './views/fixed.js';
+import { incomeFormView } from './views/income.js';
+import { balancesView, balanceFormView } from './views/balances.js';
 
 const routes = [
   [/^#\/?$/, () => mainView()],
@@ -16,6 +18,11 @@ const routes = [
   [/^#\/fixed$/, () => fixedListView()],
   [/^#\/fixed\/new$/, () => fixedFormView(null)],
   [/^#\/fixed\/([^/?]+)$/, (m) => fixedFormView(decodeURIComponent(m[1]))],
+  [/^#\/income\/new$/, () => incomeFormView(null)],
+  [/^#\/income\/([^/?]+)$/, (m) => incomeFormView(decodeURIComponent(m[1]))],
+  [/^#\/balances$/, () => balancesView()],
+  [/^#\/balances\/new$/, () => balanceFormView(null)],
+  [/^#\/balances\/([^/?]+)$/, (m) => balanceFormView(decodeURIComponent(m[1]))],
   [/^#\/categories$/, () => categoriesView()],
   [/^#\/settings$/, () => settingsView()],
 ];
@@ -35,6 +42,7 @@ function render() {
   // highlight the tab for the current section
   const section = hash.startsWith('#/categories') ? 'categories'
     : hash.startsWith('#/settings') || hash.startsWith('#/fixed') ? 'more'
+    : hash.startsWith('#/balances') ? 'balances'
     : 'home';
   for (const a of document.querySelectorAll('.tabbar a')) {
     a.toggleAttribute('aria-current', a.dataset.tab === section);

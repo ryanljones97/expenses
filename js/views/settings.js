@@ -1,6 +1,6 @@
 // Settings: income, savings goal, backup/export. (API key arrives in Phase 3.)
 import { h, toast, refresh, confirmDialog, alertDialog } from '../dom.js';
-import { state, setIncome, setSavingsGoal, snapshot, markBackedUp, replaceAll, setApiKey, removeApiKey } from '../store.js';
+import { state, setIncome, setSavingsGoal, snapshot, markBackedUp, replaceAll } from '../store.js';
 import { parseCents, centsToInput, formatCents } from '../money.js';
 import { buildBackup, parseBackup, buildCsv } from '../backup.js';
 import { todayISO } from '../totals.js';
@@ -117,45 +117,6 @@ function backupSection() {
     fileInput);
 }
 
-function scanKeySection() {
-  const wrap = h('section', { class: 'card note scan-key' });
-  function draw(error) {
-    const has = !!state.apiKey;
-    const masked = has ? `•••• ${state.apiKey.slice(-4)}` : '';
-    const input = h('input', {
-      type: 'password', autocomplete: 'off', spellcheck: 'false', placeholder: 'sk-ant-…', 'aria-label': 'Anthropic API key',
-    });
-    wrap.replaceChildren(
-      h('h2', {}, 'Receipt scanning'),
-      h('p', {}, 'Scanning uses your own Anthropic API key. When you tap Scan, the photo is sent to Anthropic (api.anthropic.com) to read the total, date and store. Nothing else ever leaves this device.'),
-      h('p', {}, 'The key is stored only on this device and is never included in backups. Each scan costs roughly a cent or two on your Anthropic account.'),
-      has
-        ? h('div', { class: 'key-row' },
-            h('span', { class: 'key-masked' }, `Key saved: ${masked}`),
-            h('button', { type: 'button', class: 'btn danger', onClick: async () => {
-              const ok = await confirmDialog({ title: 'Remove API key?', message: 'Scanning will stop working until you add a key again.', confirmLabel: 'Remove', danger: true });
-              if (!ok) return;
-              await removeApiKey();
-              toast('API key removed');
-              draw();
-            } }, 'Remove'))
-        : h('form', { class: 'form', novalidate: true, onSubmit: async (e) => {
-            e.preventDefault();
-            try {
-              await setApiKey(input.value);
-            } catch (err) {
-              return draw(err.message);
-            }
-            toast('API key saved');
-            draw();
-          } },
-            field('API key', input, error, 'Create one at console.anthropic.com → API keys.'),
-            h('button', { type: 'submit', class: 'btn primary' }, 'Save key')));
-  }
-  draw();
-  return wrap;
-}
-
 export function settingsView() {
   return h('div', { class: 'view' },
     topbar('More'),
@@ -177,8 +138,7 @@ export function settingsView() {
       done: (c) => (c ? `Savings goal set to ${formatCents(c)}` : 'Savings goal removed'),
     }),
     backupSection(),
-    scanKeySection(),
     h('section', { class: 'card note' },
       h('h2', {}, 'Privacy'),
-      h('p', {}, 'Everything you enter is stored only on this device, in this browser. There are no accounts, no servers and no analytics. The only exception is a receipt photo, sent to Anthropic when you tap Scan.')));
+      h('p', {}, 'Everything you enter is stored only on this device, in this browser. There are no accounts, no servers and no analytics. The app never sends anything anywhere.')));
 }

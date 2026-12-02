@@ -1,9 +1,8 @@
 // Shared bits of UI used by several views.
-import { h, back, toast, refresh } from '../dom.js';
-import { currentMonth, shiftMonth, monthLabel } from '../totals.js';
-import { state, addCat } from '../store.js';
+import { h, back, toast, refresh, confirmDialog } from '../dom.js';
+import { periodRange, periodLabel, shiftPeriod, isCurrentPeriod, todayISO, PERIODS } from '../totals.js';
+import { state, addCat, setPeriod } from '../store.js';
 import { alphabetical } from '../categories.js';
-import { scanButton } from './scan.js';
 
 export function topbar(title, { backTo, subtitle } = {}) {
   return h('header', { class: 'topbar' },
@@ -11,10 +10,9 @@ export function topbar(title, { backTo, subtitle } = {}) {
     h('div', { class: 'topbar-title' }, h('h1', {}, title), subtitle && h('p', {}, subtitle)));
 }
 
-/** Thumb-reachable bottom-right actions: scan a receipt, or add an expense by hand. */
-export function addButton(href = '#/expense/new', { categoryId } = {}) {
+/** Thumb-reachable bottom-right "+ Add expense" button. */
+export function addButton(href = '#/expense/new') {
   return h('div', { class: 'fab-group' },
-    scanButton({ categoryId }),
     h('a', { class: 'fab', href }, h('span', { 'aria-hidden': 'true' }, '+'), ' Add expense'));
 }
 
@@ -113,30 +111,63 @@ const monthInputSupported = (() => {
   return i.type === 'month';
 })();
 
-/**
- * Month header: ‹ November 2026 › with a "This month" chip when away from today.
- * Tapping the title opens the native month picker where the browser has one.
- */
-export function monthNav() {
-  const setMonth = (m) => { if (m && m !== state.month) { state.month = m; refresh(); } };
-  const isCurrent = state.month === currentMonth();
+/** The week, month or year currently on screen. */
+export const viewRange = () => periodRange(state.period, state.anchor);
 
-  const title = h('div', { class: 'month-title' }, h('h1', {}, monthLabel(state.month)));
-  if (monthInputSupported) {
+const PERIOD_WORD = { week: 'week', month: 'month', year: 'year' };
+export const periodWord = () => PERIOD_WORD[state.period];
+
+/** Week | Month | Year switch. */
+export function periodToggle() {
+  const tab = (kind, label) => h('button', {
+    type: 'button', class: 'seg-tab', 'aria-pressed': state.period === kind ? 'true' : 'false',
+    onClick: () => { if (state.period !== kind) { setPeriod(kind); refresh(); } },
+  }, label);
+  return h('div', { class: 'seg-tabs period-toggle', role: 'group', 'aria-label': 'Show by' },
+    PERIODS.map((k) => tab(k, k[0].toUpperCase() + k.slice(1))));
+}
+
+/**
+ * Header: ‹ November 2026 › (or a week / year), with a "This …" chip when away
+ * from today. In month view, tapping the title opens the native month picker.
+ */
+export function periodNav() {
+  const kind = state.period;
+  const go = (anchor) => { state.anchor = anchor; refresh(); };
+  const range = viewRange();
+
+  const title = h('div', { class: 'month-title' }, h('h1', { class: kind === 'week' ? 'week-label' : null }, periodLabel(range)));
+  if (kind === 'month' && monthInputSupported) {
     // Invisible native input laid over the title: tap = OS month wheel.
     title.append(h('input', {
-      type: 'month', class: 'month-input', value: state.month, 'aria-label': 'Choose month', required: true,
-      onChange: (e) => setMonth(e.target.value),
+      type: 'month', class: 'month-input', value: range.month, 'aria-label': 'Choose month', required: true,
+      onChange: (e) => { if (e.target.value) go(`${e.target.value}-01`); },
       onClick: (e) => { try { e.target.showPicker?.(); } catch { /* not allowed here; native tap still works */ } },
     }));
     title.querySelector('h1').append(h('span', { class: 'caret', 'aria-hidden': 'true' }, ' ▾'));
   }
 
   return h('header', { class: 'topbar month-nav' },
-    h('button', { class: 'icon-btn', 'aria-label': 'Previous month', onClick: () => setMonth(shiftMonth(state.month, -1)) }, '‹'),
+    h('button', { class: 'icon-btn', 'aria-label': `Previous ${kind}`, onClick: () => go(shiftPeriod(kind, state.anchor, -1)) }, '‹'),
     title,
-    h('button', { class: 'icon-btn', 'aria-label': 'Next month', onClick: () => setMonth(shiftMonth(state.month, 1)) }, '›'),
-    !isCurrent && h('button', { class: 'chip', onClick: () => setMonth(currentMonth()) }, 'This month'));
+    h('button', { class: 'icon-btn', 'aria-label': `Next ${kind}`, onClick: () => go(shiftPeriod(kind, state.anchor, 1)) }, '›'),
+    !isCurrentPeriod(kind, state.anchor) && h('button', { class: 'chip', onClick: () => go(todayISO()) }, `This ${kind}`));
+}
+
+/**
+ * A list row with a ✕ button at the end. `link` is the main row (an <a> or <div>);
+ * onDelete runs after the user confirms (confirm: { title, message, confirmLabel }).
+ */
+export function deletableRow(link, { label, confirm, onDelete }) {
+  return h('li', { class: 'row-line' },
+    link,
+    h('button', {
+      type: 'button', class: 'icon-btn row-del', 'aria-label': label,
+      onClick: async () => {
+        const ok = confirm ? await confirmDialog({ danger: true, confirmLabel: 'Delete', ...confirm }) : true;
+        if (ok) await onDelete();
+      },
+    }, '✕'));
 }
 
 /** Segmented control at the top of the "More" tab. */

@@ -4,7 +4,7 @@
 // files in the background and offer a "Reload" bar (they never swap files
 // under you mid-edit). tests/sw.test.js checks ASSETS matches the files on disk.
 
-const VERSION = 'v6';
+const VERSION = 'v7';
 const CACHE = `expenses-${VERSION}`;
 
 const ASSETS = [
@@ -18,20 +18,21 @@ const ASSETS = [
   './icons/icon.svg',
   './js/app.js',
   './js/backup.js',
+  './js/balances.js',
   './js/categories.js',
   './js/db.js',
   './js/dom.js',
   './js/expenses.js',
   './js/money.js',
-  './js/scan.js',
   './js/store.js',
   './js/totals.js',
+  './js/views/balances.js',
   './js/views/categories.js',
   './js/views/category.js',
   './js/views/expense-form.js',
   './js/views/fixed.js',
+  './js/views/income.js',
   './js/views/main.js',
-  './js/views/scan.js',
   './js/views/settings.js',
   './js/views/ui.js',
 ];
@@ -60,8 +61,8 @@ self.addEventListener('message', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  // Only our own files. Anything else (e.g. the Phase 3 receipt-scan API call)
-  // goes straight to the network, untouched and never cached.
+  // Only our own files. Anything else goes straight to the
+  // network, untouched and never cached (the app itself makes no such requests).
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
 
   event.respondWith(DEV ? networkFirst(req) : cacheFirst(req));

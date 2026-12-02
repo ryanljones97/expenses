@@ -1,0 +1,66 @@
+// Add / edit extra (one-off) income: bonus, refund, side job...
+import { h, back, toast, confirmDialog } from '../dom.js';
+import { state, saveIncome, deleteIncome } from '../store.js';
+import { validateIncome } from '../expenses.js';
+import { centsToInput, formatCents } from '../money.js';
+import { defaultDateIn } from '../totals.js';
+import { topbar, field, viewRange } from './ui.js';
+
+export function incomeFormView(id) {
+  const existing = id ? state.incomes.find((i) => i.id === id) : null;
+  if (id && !existing) {
+    return h('div', { class: 'view' }, topbar('Not found', { backTo: '#/' }), h('p', { class: 'empty' }, 'That income no longer exists.'));
+  }
+  const range = viewRange();
+  const view = h('div', { class: 'view' });
+
+  function draw(values, errors = {}) {
+    const amount = h('input', { name: 'amount', type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '0.00', value: values.amount, autofocus: !existing, class: 'amount-input' });
+    const description = h('input', { name: 'description', type: 'text', maxlength: '80', autocomplete: 'off', placeholder: 'e.g. Tax refund', value: values.description });
+    const date = h('input', { name: 'date', type: 'date', value: values.date, required: true });
+    const note = h('textarea', { name: 'note', rows: '2', maxlength: '500', placeholder: 'Optional' }, values.note ?? '');
+
+    const form = h('form', { class: 'form', novalidate: true, onSubmit: onSave },
+      field('Amount ($)', amount, errors.amount),
+      field('From', description, errors.description),
+      field('Date', date, errors.date),
+      field('Note', note),
+      h('p', { class: 'hint' }, 'Adds to the income for the week, month and year it’s dated in. Your regular monthly income is set in More → Settings.'),
+      h('div', { class: 'actions sticky' },
+        existing && h('button', { type: 'button', class: 'btn danger', onClick: onDelete }, 'Delete'),
+        h('button', { type: 'submit', class: 'btn primary grow' }, existing ? 'Save changes' : 'Save income')));
+
+    view.replaceChildren(topbar(existing ? 'Edit income' : 'Add income', { backTo: '#/' }), form);
+    form.querySelector('[aria-invalid="true"]')?.focus();
+  }
+
+  const readForm = () => Object.fromEntries(new FormData(view.querySelector('form')).entries());
+
+  async function onSave(ev) {
+    ev.preventDefault();
+    const values = readForm();
+    const result = validateIncome(values);
+    if (result.errors) return draw(values, result.errors);
+    await saveIncome(result.income, existing?.id);
+    toast(`${existing ? 'Updated' : 'Added'} +${formatCents(result.income.amountCents)}`);
+    back('#/');
+  }
+
+  async function onDelete() {
+    const ok = await confirmDialog({
+      title: 'Delete this income?',
+      message: `“${existing.description}” · ${formatCents(existing.amountCents)}\n\nThis can’t be undone.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
+    await deleteIncome(existing.id);
+    toast('Income deleted');
+    back('#/');
+  }
+
+  draw(existing
+    ? { ...existing, amount: centsToInput(existing.amountCents) }
+    : { amount: '', description: '', date: defaultDateIn(range.start, range.end), note: '' });
+  return view;
+}

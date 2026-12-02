@@ -27,16 +27,45 @@ export function shiftMonth(month, delta) {
 }
 
 /**
- * Default date for a new expense while viewing `month`:
- * today in the current month, the last day of a past month, the 1st of a future one.
+ * Default date for a new entry while viewing a period [start, end]:
+ * today if it's inside, the last day of a past period, the first day of a future one.
  */
-export function defaultDateFor(month, today = new Date()) {
+export function defaultDateIn(start, end, today = new Date()) {
   const now = todayISO(today);
-  const current = monthOf(now);
-  if (month === current) return now;
-  if (month > current) return `${month}-01`;
+  if (now < start) return start;
+  if (now > end) return end;
+  return now;
+}
+
+/** Same as defaultDateIn for a whole month ("YYYY-MM"). */
+export function defaultDateFor(month, today = new Date()) {
+  return defaultDateIn(`${month}-01`, `${month}-${pad(daysInMonth(month))}`, today);
+}
+
+// --- calendar helpers (all UTC, so no time-zone or DST surprises) ------------
+
+const DAY_MS = 86400000;
+const toUTC = (iso) => {
+  const [y, m, d] = iso.split('-').map(Number);
+  return Date.UTC(y, m - 1, d);
+};
+const fromUTC = (ms) => {
+  const d = new Date(ms);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+};
+
+export function addDays(iso, n) {
+  return fromUTC(toUTC(iso) + n * DAY_MS);
+}
+
+export function daysInMonth(month) {
   const [y, m] = month.split('-').map(Number);
-  return `${month}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/** Sunday on or before the date. */
+export function weekStart(iso) {
+  return addDays(iso, -new Date(toUTC(iso)).getUTCDay());
 }
 
 /** True for a real calendar date in YYYY-MM-DD form (rejects 2026-02-30). */
@@ -65,9 +94,19 @@ export function expensesInMonth(expenses, month) {
   return expenses.filter((e) => monthOf(e.date) === month);
 }
 
-/** Fixed monthly items active in `month` (startMonth..endMonth inclusive; no end = ongoing). */
+/** Fixed monthly items active in `month` (startMonth..endMonth inclusive; no end = ongoing), not skipped. */
 export function fixedInMonth(fixed, month) {
-  return fixed.filter((f) => f.startMonth <= month && (!f.endMonth || month <= f.endMonth));
+  return fixed.filter((f) => fixedCountsIn(f, month));
+}
+
+/** Does a fixed item count in this month? Skipped months don't. */
+export function fixedCountsIn(f, month) {
+  return f.startMonth <= month && (!f.endMonth || month <= f.endMonth) && !(f.skips ?? []).includes(month);
+}
+
+/** Running in this month but skipped (removed for this month only). */
+export function fixedSkippedIn(f, month) {
+  return f.startMonth <= month && (!f.endMonth || month <= f.endMonth) && (f.skips ?? []).includes(month);
 }
 
 export function budgetStatus(incomeCents, remainingCents) {
@@ -76,22 +115,97 @@ export function budgetStatus(incomeCents, remainingCents) {
   return 'ok';
 }
 
+// --- periods: week / month / year --------------------------------------------
+
+export const PERIODS = ['week', 'month', 'year'];
+
+/** The week, month or year containing `anchor` ("YYYY-MM-DD"). */
+export function periodRange(kind, anchor) {
+  if (kind === 'week') {
+    const start = weekStart(anchor);
+    return { kind, start, end: addDays(start, 6) };
+  }
+  if (kind === 'year') {
+    const y = anchor.slice(0, 4);
+    return { kind, start: `${y}-01-01`, end: `${y}-12-31` };
+  }
+  const m = monthOf(anchor);
+  return { kind: 'month', start: `${m}-01`, end: `${m}-${pad(daysInMonth(m))}`, month: m };
+}
+
+/** Move the anchor one period back (-1) or forward (+1). Lands on today if that's the current period. */
+export function shiftPeriod(kind, anchor, delta, today = new Date()) {
+  let next;
+  if (kind === 'week') next = addDays(anchor, 7 * delta);
+  else if (kind === 'year') next = `${Number(anchor.slice(0, 4)) + delta}-${anchor.slice(5, 7)}-01`;
+  else next = `${shiftMonth(monthOf(anchor), delta)}-01`;
+  const now = todayISO(today);
+  return periodRange(kind, next).start === periodRange(kind, now).start ? now : next;
+}
+
+export function isCurrentPeriod(kind, anchor, today = new Date()) {
+  return periodRange(kind, anchor).start === periodRange(kind, todayISO(today)).start;
+}
+
+const utcFmt = (iso, opts) => new Date(toUTC(iso)).toLocaleDateString('en-US', { timeZone: 'UTC', ...opts });
+
+export function periodLabel(range) {
+  if (range.kind === 'year') return range.start.slice(0, 4);
+  if (range.kind === 'month') return monthLabel(range.month);
+  const sameYear = range.start.slice(0, 4) === range.end.slice(0, 4);
+  const from = utcFmt(range.start, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+  return `${from} – ${utcFmt(range.end, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+}
+
+/** Each month the range touches, with how many of its days are covered. */
+export function monthSlices(start, end) {
+  const slices = [];
+  for (let m = monthOf(start); m <= monthOf(end); m = shiftMonth(m, 1)) {
+    const dim = daysInMonth(m);
+    const from = start > `${m}-01` ? start : `${m}-01`;
+    const to = end < `${m}-${pad(dim)}` ? end : `${m}-${pad(dim)}`;
+    slices.push({ month: m, covered: (toUTC(to) - toUTC(from)) / DAY_MS + 1, dim });
+  }
+  return slices;
+}
+
+/** A monthly amount's share of a slice: whole months are exact, part months by days. */
+export function prorate(cents, slice) {
+  return slice.covered === slice.dim ? cents : Math.round((cents * slice.covered) / slice.dim);
+}
+
 /**
- * Everything the main screen needs for one month.
- * byCategory follows the category order and includes empty categories.
+ * Everything the main screen needs for one week, month or year.
  *
- * With a savings goal (a monthly set-aside):
- *   spendable = income - goal
- *   remaining = spendable - spent     (what's left to spend; drives the colour)
- *   saved     = income - spent        (what you actually keep this month)
+ * - Dated items (variable expenses, extra income) count where they're dated.
+ * - Monthly amounts (income, savings goal, fixed expenses) count per month
+ *   they apply to; a week gets its days' share of each month it touches.
+ *
+ *   income    = monthly income (prorated) + extra income in the period
+ *   spendable = income - savings goal (prorated)
+ *   remaining = spendable - spent       (what's left to spend; drives the colour)
+ *   saved     = income - spent          (what you actually keep)
  */
-export function monthSummary({ incomeCents, savingsGoalCents = 0, categories, expenses, fixed = [], month }) {
+export function periodSummary({
+  kind = 'month', anchor, incomeCents, savingsGoalCents = 0, categories, expenses, fixed = [], incomes = [],
+}) {
   assertCents(incomeCents);
   assertCents(savingsGoalCents);
+  const range = periodRange(kind, anchor);
+  const slices = monthSlices(range.start, range.end);
+  const inRange = (iso) => iso >= range.start && iso <= range.end;
   const ordered = [...categories].sort((a, b) => a.order - b.order);
 
+  // Income: the monthly amount for the period, plus extra (ad-hoc) income dated in it.
+  const baseIncome = slices.reduce((t, sl) => t + prorate(incomeCents, sl), 0);
+  const extraIncomes = incomes.filter((i) => inRange(i.date))
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+  const extraIncomeTotal = sumCents(extraIncomes);
+  const income = baseIncome + extraIncomeTotal;
+  const savingsGoal = slices.reduce((t, sl) => t + prorate(savingsGoalCents, sl), 0);
+
   // Variable (one-off) expenses: one row per category, including empty ones.
-  const variable = expensesInMonth(expenses, month);
+  const variable = expenses.filter((e) => inRange(e.date));
   const buckets = new Map(ordered.map((c) => [c.id, { category: c, total: 0, count: 0 }]));
   const uncategorized = { total: 0, count: 0 };
   for (const e of variable) {
@@ -101,45 +215,70 @@ export function monthSummary({ incomeCents, savingsGoalCents = 0, categories, ex
     bucket.count += 1;
   }
 
-  // Fixed monthly items: their own table, grouped by category (only categories that have some).
-  const fixedActive = fixedInMonth(fixed, month);
-  const groups = new Map();
-  for (const f of fixedActive) {
+  // Fixed items: their own table, grouped by category. periodCents = what counts in this period.
+  const fixedItems = [];
+  const fixedSkipped = [];
+  for (const f of fixed) {
     assertCents(f.amountCents);
+    let periodCents = 0;
+    let months = 0;
+    for (const sl of slices) {
+      if (fixedCountsIn(f, sl.month)) {
+        periodCents += prorate(f.amountCents, sl);
+        months += 1;
+      }
+    }
+    if (months) fixedItems.push({ ...f, periodCents, months });
+    else if (kind === 'month' && fixedSkippedIn(f, range.month)) fixedSkipped.push(f);
+  }
+  const groups = new Map();
+  for (const f of fixedItems) {
     const category = ordered.find((c) => c.id === f.categoryId) ?? null;
     const key = category?.id ?? '';
     if (!groups.has(key)) groups.set(key, { category, total: 0, items: [] });
     const g = groups.get(key);
-    g.total += f.amountCents;
+    g.total += f.periodCents;
     g.items.push(f);
   }
   const rank = (g) => (g.category ? g.category.order : Infinity); // uncategorized last
   const fixedByCategory = [...groups.values()].sort((a, b) => rank(a) - rank(b));
-  for (const g of fixedByCategory) g.items.sort((a, b) => b.amountCents - a.amountCents || a.name.localeCompare(b.name));
+  for (const g of fixedByCategory) g.items.sort((a, b) => b.periodCents - a.periodCents || a.name.localeCompare(b.name));
 
   const variableTotal = sumCents(variable);
-  const fixedTotal = sumCents(fixedActive);
+  const fixedTotal = fixedItems.reduce((t, f) => t + f.periodCents, 0);
   const totalSpent = variableTotal + fixedTotal;
-  const spendable = incomeCents - savingsGoalCents;
+  const spendable = income - savingsGoal;
   const remaining = spendable - totalSpent;
-  const saved = incomeCents - totalSpent;
+  const saved = income - totalSpent;
   return {
-    month,
-    income: incomeCents,
-    savingsGoal: savingsGoalCents,
+    ...range,
+    label: periodLabel(range),
+    prorated: slices.some((sl) => sl.covered !== sl.dim),
+    income,
+    baseIncome,
+    extraIncomes,
+    extraIncomeTotal,
+    savingsGoal,
     spendable,
     byCategory: [...buckets.values()], // variable only
     uncategorized,
+    variableItems: variable,
     fixedByCategory,
-    fixedItems: fixedActive,
+    fixedItems,
+    fixedSkipped,
     variableTotal,
     fixedTotal,
     totalSpent, // variable + fixed
     remaining,
     saved,
-    savings: savingsStatus(savingsGoalCents, saved),
+    savings: savingsStatus(savingsGoal, saved),
     status: budgetStatus(spendable, remaining),
   };
+}
+
+/** One calendar month ("YYYY-MM"). Kept for callers and tests that think in months. */
+export function monthSummary({ month, ...rest }) {
+  return { ...periodSummary({ ...rest, kind: 'month', anchor: `${month}-01` }), month };
 }
 
 /**

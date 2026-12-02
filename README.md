@@ -3,25 +3,34 @@
 A phone-first app for simple monthly expense tracking. It installs to your home screen, works offline, and keeps everything on your device.
 
 - **No accounts, no servers, no analytics.** All data lives in your browser's on-device storage (IndexedDB).
-- **One optional exception:** if you add your own Anthropic API key, tapping **Scan** sends that one receipt photo to Anthropic to read the total. Nothing else ever leaves the phone.
+- **Nothing leaves the phone.** The app makes no network requests of its own.
 - **Money is stored as whole cents**, never floating-point numbers, so totals are always exact.
 
 ## What it does
 
 | Screen | What's there |
 |---|---|
-| **Month** | Month picker (‹ ›, or tap the month name). Income, savings goal, total spent, and **left to spend** in green, yellow or red with an "Over budget" warning. A colour bar shows fixed spending plus each category of variable spending. Then your savings goal status, your **fixed monthly** expenses grouped by category, and **variable spending by category**. Tap a category to list its expenses. |
+| **Month** | **Week / Month / Year** toggle and a picker (‹ ›, or tap the month name). Income, savings goal, total spent, and **left to spend** in green, yellow or red with an "Over budget" warning. A colour bar shows fixed spending plus each category of variable spending. Then **Income** (your monthly income plus any extra income, with **+ Add income**), savings goal status, **fixed** expenses grouped by category, and **variable spending by category**. Tap a category to list its expenses. |
 | **+ Add expense** | Amount, description, date, category (A–Z, with "+ New category…" right in the list), optional note. Turn on **Repeats every month** to add a subscription or bill instead. |
-| **Camera button** | Scan a receipt: fills in the Add expense form for you to check and save. |
+| **Balances** | Enter your checking and savings balances whenever you like. Shows the latest totals, change since last month, a chart by month, a 6-month **forecast**, and the full history. |
 | **Categories** | Add, rename, reorder or delete. Renaming keeps every expense attached. Deleting a category that's in use asks where to move its expenses. |
-| **More → Settings** | Monthly income, monthly savings goal, backup and export, receipt-scanning key. |
+| **More → Settings** | Monthly income, monthly savings goal, backup and export. |
 | **More → Fixed expenses** | Subscriptions, rent, bills: counted automatically every month. |
+
+**Deleting things.** Every list has a ✕ that asks before deleting: expenses, extra income, balance entries, fixed expenses and categories.
+
+- **One month only:** on the Month view, ✕ on a fixed expense (or tapping it → *Remove for …*) removes it from **that month only**. It stays crossed out there with **Restore**, and keeps counting in other months.
+- **The recurring item:** in **More → Fixed expenses**, ✕ offers **Stop** (no longer counts from this month on; past months keep it) or **Delete everywhere** (removed from every month).
 
 **How the numbers work**
 
-- *Spent* = variable expenses in the month + fixed expenses active that month.
+- *Income* = monthly income + extra income dated in the period.
+- *Spent* = variable expenses dated in the period + fixed expenses for it.
 - *Left to spend* = income − savings goal − spent. It turns yellow below 20% of what's spendable, and red below zero.
-- Fixed expenses count from the month you add them. **Stop** ends one from the current month on; earlier months keep it.
+- **Week and Year views:** dated items count where they're dated. Monthly amounts (income, savings goal, fixed expenses) count per month in a year, and by day in a week. For example, a week with 5 days in December gets 5/31 of December's rent. Weeks run Sunday to Saturday.
+- Fixed expenses count from the month you add them.
+
+**Balance forecast.** With two or more months of balances, it continues your average monthly change (a straight-line fit over the last 12 months) from your latest balance. With only one month, it estimates from your budget instead: income minus spending, with your savings goal going to savings.
 
 ## Run it locally
 
@@ -37,7 +46,7 @@ Then open http://localhost:5173. That runs `tools/serve.py`, a static server tha
 npm test
 ```
 
-The tests cover money parsing and rounding, month boundaries, totals, savings, fixed expenses, category rename/delete, backup validation, CSV, receipt-scan parsing (with a fake API), and that the offline file list is complete.
+The tests cover money parsing and rounding, month boundaries, week/month/year totals, extra income, skipping a fixed expense for one month, savings, category rename/delete, balance history and forecasts, backup validation (including older backups), CSV, and that the offline file list is complete.
 
 **Trying it on your phone before deploying:** open `http://<your-Mac's-IP>:5173` on the same Wi-Fi. You can find the IP with `ipconfig getifaddr en0`. Everything works except installing and offline mode, which browsers only allow over HTTPS. Use GitHub Pages for those.
 
@@ -70,6 +79,8 @@ GitHub Pages serves the folder exactly as it is: there's no build step. All path
 3. If you added or removed a file, update the `ASSETS` list in `sw.js`. The `sw.test.js` test fails until the list matches the files on disk.
 4. Commit and push. Within a few minutes, open copies of the app show **"A new version is ready. [Reload]"**. Nothing changes under you mid-edit.
 
+**Updates never touch your data.** Everything you've entered lives in the phone's storage for the site's address, not in the app's files, so an update only replaces the code. When a version needs a new storage format, `js/db.js` only *adds* to it; existing data is kept as it is. Still, exporting a backup now and then is a good habit.
+
 ## Install it on your phone
 
 Install from your GitHub Pages address (it needs HTTPS).
@@ -92,31 +103,17 @@ Install from your GitHub Pages address (it needs HTTPS).
 
 **Computer (Chrome or Edge):** click the install icon at the right end of the address bar.
 
-Once installed, the app opens full-screen and works with no connection. Only receipt scanning needs the internet.
+Once installed, the app opens full-screen and works with no connection.
 
-## Receipt scanning (optional)
-
-1. Create an API key at [console.anthropic.com](https://console.anthropic.com) under **API keys**. Your Anthropic account needs credit.
-2. In the app, go to **More → Settings → Receipt scanning**, paste the key, and tap **Save key**.
-3. Tap the **camera button** next to **+ Add expense**, then take a photo or pick one from your library.
-4. The app reads the **total, date, store name and category**, with no line items, and opens **Add expense** filled in. Check it and tap **Save**. Nothing scanned is ever saved without that tap.
-
-Things to know:
-
-- **What's sent:** only the photo, shrunk to at most 1568 px on the long edge, plus your category names so it can pick one. The request goes from your phone straight to `api.anthropic.com`, using your key.
-- **The model:** Claude Opus 5.5 at low effort, roughly a cent or two per scan. If the model declines a request, Anthropic's server-side fallback retries on another model. This is set in `js/scan.js` (`SCAN_MODEL`).
-- **Your key** is stored only on this device. It's never in backups and is shown masked. Remove it any time from the same screen.
-- **The photo** is discarded after the scan unless you tick **Keep this receipt photo with the expense**. Kept photos stay on the device and aren't in backups or the CSV.
-- **If anything fails** (bad key, no credit, no internet, unreadable photo), you get a short reason and the form to fill in by hand.
-- **Security note:** calling the API straight from a web page means the key lives in this browser's storage. That's fine for a personal app on your own phone. Don't share a build with your key in it, and give it its own key that you can revoke.
+**More than one person?** Each phone keeps its own separate data. Someone else installs from the same address and starts fresh; nothing is shared or synced. To give someone a copy of your setup, send them a backup file to import.
 
 ## Backup and export
 
 **More → Settings → Backup & export**
 
-- **Export backup (.json):** everything except the API key and receipt photos. On a phone it opens the share sheet, so you can save it to Files, AirDrop it, or email it to yourself.
-- **Import backup:** replaces everything on this device with a backup. The file is fully checked first; if anything is wrong, nothing changes. It asks before replacing.
-- **Export spreadsheet (.csv):** one row per expense, plus one row per month for each fixed expense, for Excel or Numbers. The CSV can't be imported back.
+- **Export backup (.json):** everything: income, extra income, categories, expenses, fixed expenses (with skipped months), balances and your savings goal. On a phone it opens the share sheet, so you can save it to Files, AirDrop it, or email it to yourself.
+- **Import backup:** replaces everything on this device with a backup. Backups from older versions of the app still import. The file is fully checked first; if anything is wrong, nothing changes. It asks before replacing.
+- **Export spreadsheet (.csv):** one row per expense and per extra income, plus one row per month for each fixed expense (skipped months left out), for Excel or Numbers. The CSV can't be imported back.
 
 The screen shows when you last backed up. Your data exists only on your device, so export now and then.
 
@@ -127,7 +124,7 @@ The app is small: a handful of screens and forms. Plain ES modules with no frame
 - GitHub Pages serves the files exactly as written.
 - There are no dependencies to update.
 - The service worker caches a short, known list of files.
-- A strict Content-Security-Policy (only the app's own files, plus the one scan endpoint) stays simple.
+- A strict Content-Security-Policy (only the app's own files, no outside connections) stays simple.
 
 The tests use Node's built-in test runner.
 
@@ -144,14 +141,14 @@ js/
   db.js                  IndexedDB wrapper (one transaction per change)
   store.js               in-memory state + saving to IndexedDB
   money.js               parse/format integer cents         (pure, tested)
-  totals.js              month maths, savings, fixed vs variable (pure, tested)
+  totals.js              week/month/year maths, savings, skips (pure, tested)
   categories.js          add/rename/reorder/delete, colours  (pure, tested)
-  expenses.js            form validation                    (pure, tested)
+  expenses.js            expense, fixed + income validation  (pure, tested)
   backup.js              JSON backup/restore, CSV            (pure, tested)
-  scan.js                Anthropic API request/response      (tested with a fake API)
+  balances.js            balance history + forecast           (pure, tested)
   dom.js                 tiny element helper, dialogs, toasts
   views/                 one file per screen (main, category, expense-form,
-                         categories, fixed, settings, scan) + shared ui.js
+                         categories, fixed, income, balances, settings) + shared ui.js
 tests/                   node --test unit tests
 tools/serve.py           no-cache dev server
 tools/make_icons.py      dependency-free icon generator

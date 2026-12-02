@@ -1,13 +1,13 @@
 // Backup (JSON) and spreadsheet export (CSV). Pure functions: no DOM, no IndexedDB.
-// The API key (Phase 3) is never part of a backup.
 import { centsToInput } from './money.js';
 import { isISODate, monthOf, shiftMonth, currentMonth } from './totals.js';
 import { assignColorSlots, cleanName, COLOR_SLOTS } from './categories.js';
 
 export const BACKUP_APP = 'expense-tracker';
-export const BACKUP_VERSION = 1;
+// v2 adds extra income, balances and skipped months. v1 files still import.
+export const BACKUP_VERSION = 2;
 
-/** data: { incomeCents, savingsGoalCents, categories, expenses, fixed } */
+/** data: { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances } */
 export function buildBackup(data, now = new Date()) {
   return {
     app: BACKUP_APP,
@@ -18,6 +18,8 @@ export function buildBackup(data, now = new Date()) {
     categories: data.categories,
     expenses: data.expenses,
     fixed: data.fixed,
+    incomes: data.incomes ?? [],
+    balances: data.balances ?? [],
   };
 }
 
@@ -111,10 +113,40 @@ export function parseBackup(text) {
     if (!catIds.has(f.categoryId)) fail(`${where}: points to a category that isn’t in the backup.`);
     if (!isMonth(f.startMonth)) fail(`${where}: startMonth must be YYYY-MM.`);
     if (f.endMonth != null && (!isMonth(f.endMonth) || f.endMonth < f.startMonth)) fail(`${where}: endMonth is invalid.`);
-    return { id: f.id, name, amountCents: f.amountCents, categoryId: f.categoryId, startMonth: f.startMonth, endMonth: f.endMonth ?? null };
+    if (f.skips != null && (!Array.isArray(f.skips) || !f.skips.every(isMonth))) fail(`${where}: skipped months must be YYYY-MM.`);
+    const skips = [...new Set(f.skips ?? [])].sort();
+    return {
+      id: f.id, name, amountCents: f.amountCents, categoryId: f.categoryId, startMonth: f.startMonth, endMonth: f.endMonth ?? null,
+      ...(skips.length && { skips }),
+    };
   });
 
-  return { incomeCents, savingsGoalCents, categories, expenses, fixed, exportedAt: optStr(raw.exportedAt) };
+  // extra income (v2)
+  const rawIncomes = raw.incomes ?? [];
+  if (!Array.isArray(rawIncomes)) fail('incomes must be a list.');
+  uniqueIds(rawIncomes, 'incomes');
+  const incomes = rawIncomes.map((x, i) => {
+    const where = `incomes[${i}]`;
+    if (!isCents(x.amountCents) || x.amountCents <= 0) fail(`${where}: amount must be whole cents above 0.`);
+    if (!isISODate(x.date)) fail(`${where}: date must be YYYY-MM-DD.`);
+    return {
+      id: x.id, amountCents: x.amountCents, description: str(x.description, 80) || 'Income', date: x.date,
+      note: str(x.note, 500), createdAt: optStr(x.createdAt), updatedAt: optStr(x.updatedAt),
+    };
+  });
+
+  // balances (v2) — may be negative
+  const rawBalances = raw.balances ?? [];
+  if (!Array.isArray(rawBalances)) fail('balances must be a list.');
+  uniqueIds(rawBalances, 'balances');
+  const balances = rawBalances.map((b, i) => {
+    const where = `balances[${i}]`;
+    if (!isISODate(b.date)) fail(`${where}: date must be YYYY-MM-DD.`);
+    if (!isCents(b.checkingCents) || !isCents(b.savingsCents)) fail(`${where}: balances must be whole cents.`);
+    return { id: b.id, date: b.date, checkingCents: b.checkingCents, savingsCents: b.savingsCents, updatedAt: optStr(b.updatedAt) };
+  });
+
+  return { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances, exportedAt: optStr(raw.exportedAt) };
 }
 
 // --- CSV ------------------------------------------------------------------
@@ -127,17 +159,22 @@ export function csvCell(value) {
 }
 
 /**
- * One row per expense, plus one row per month each fixed item counted in
- * (up to `throughMonth`, default this month). Sorted by date.
+ * One row per expense, one per extra income, plus one row per month each fixed
+ * item counted in (up to `throughMonth`, default this month; skipped months
+ * left out). Sorted by date.
  */
-export function buildCsv({ categories, expenses, fixed }, throughMonth = currentMonth()) {
+export function buildCsv({ categories, expenses, fixed, incomes = [] }, throughMonth = currentMonth()) {
   const catName = new Map(categories.map((c) => [c.id, c.name]));
   const rows = expenses.map((e) => ({
     date: e.date, description: e.description, categoryId: e.categoryId, amountCents: e.amountCents, note: e.note ?? '', type: 'Expense',
   }));
+  for (const x of incomes) {
+    rows.push({ date: x.date, description: x.description, categoryId: null, amountCents: x.amountCents, note: x.note ?? '', type: 'Income' });
+  }
   for (const f of fixed) {
     const last = f.endMonth && f.endMonth < throughMonth ? f.endMonth : throughMonth;
     for (let m = f.startMonth; m <= last; m = shiftMonth(m, 1)) {
+      if ((f.skips ?? []).includes(m)) continue;
       rows.push({ date: `${m}-01`, description: f.name, categoryId: f.categoryId, amountCents: f.amountCents, note: '', type: 'Fixed monthly' });
     }
   }
@@ -147,7 +184,7 @@ export function buildCsv({ categories, expenses, fixed }, throughMonth = current
   const lines = [header.join(',')];
   for (const r of rows) {
     lines.push([
-      r.date, monthOf(r.date), r.description, catName.get(r.categoryId) ?? 'Uncategorized',
+      r.date, monthOf(r.date), r.description, r.type === 'Income' ? '' : catName.get(r.categoryId) ?? 'Uncategorized',
       centsToInput(r.amountCents), r.type, r.note,
     ].map(csvCell).join(','));
   }

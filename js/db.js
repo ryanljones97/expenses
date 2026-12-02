@@ -1,6 +1,8 @@
 // Minimal promise wrapper around IndexedDB. Everything stays on this device.
 const DB_NAME = 'expense-tracker';
-const DB_VERSION = 2; // v2: 'fixed' store for monthly fixed expenses
+// Upgrades only ever ADD stores; existing data is never touched or cleared.
+// v2: 'fixed' (monthly fixed expenses). v3: 'incomes' (extra income), 'balances'.
+const DB_VERSION = 3;
 
 let dbPromise;
 
@@ -14,6 +16,8 @@ function open() {
       if (!has('categories')) db.createObjectStore('categories', { keyPath: 'id' });
       if (!has('expenses')) db.createObjectStore('expenses', { keyPath: 'id' }).createIndex('date', 'date');
       if (!has('fixed')) db.createObjectStore('fixed', { keyPath: 'id' });
+      if (!has('incomes')) db.createObjectStore('incomes', { keyPath: 'id' });
+      if (!has('balances')) db.createObjectStore('balances', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
