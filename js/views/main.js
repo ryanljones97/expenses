@@ -1,5 +1,5 @@
 // Week / month / year summary: income, spending, remaining, savings, fixed and variable tables.
-import { h } from '../dom.js';
+import { h, refresh } from '../dom.js';
 import { state } from '../store.js';
 import { periodSummary } from '../totals.js';
 import { formatCents } from '../money.js';
@@ -96,6 +96,34 @@ function savingsSection(s) {
     meter);
 }
 
+// Collapsed sections are remembered on this device only.
+const isCollapsed = (key) => {
+  try { return localStorage.getItem(`collapse.${key}`) === '1'; } catch { return false; }
+};
+const toggleCollapsed = (key) => {
+  try { localStorage.setItem(`collapse.${key}`, isCollapsed(key) ? '0' : '1'); } catch { /* private mode */ }
+  refresh();
+};
+
+/**
+ * A section whose heading folds it down to one "Total" line and back.
+ * `content` is built only when expanded.
+ */
+function collapsible(key, title, total, content) {
+  const collapsed = isCollapsed(key);
+  return [
+    h('h2', { class: 'section-title' },
+      h('button', { type: 'button', class: 'section-toggle', 'aria-expanded': collapsed ? 'false' : 'true', onClick: () => toggleCollapsed(key) },
+        h('span', {}, title),
+        h('span', { class: 'toggle-hint' }, collapsed ? 'Show' : 'Hide', h('span', { class: 'caret', 'aria-hidden': 'true' }, ' ▾')))),
+    collapsed
+      ? h('button', { type: 'button', class: 'card row total-row collapsed-total', onClick: () => toggleCollapsed(key) },
+          h('span', { class: 'grow' }, 'Total'),
+          h('span', { class: 'amount' }, formatCents(total)))
+      : content(),
+  ];
+}
+
 export function mainView() {
   const s = periodSummary({
     kind: state.period,
@@ -110,9 +138,10 @@ export function mainView() {
   const hasGoal = s.savingsGoal > 0;
 
   const summary = h('section', { class: `card summary status-${s.status}` },
+    h('a', { class: 'kv link', href: '#/income' }, h('span', {}, 'Income'), h('strong', {}, formatCents(s.baseIncome))),
     h('a', { class: 'kv link', href: '#/income' },
-      h('span', {}, 'Income', s.extraIncomeTotal > 0 && h('small', { class: 'kv-sub' }, ` incl. +${formatCents(s.extraIncomeTotal)} extra`)),
-      h('strong', {}, formatCents(s.income))),
+      h('span', {}, 'Variable income'),
+      h('strong', { class: s.extraIncomeTotal ? 'income-amount' : 'muted' }, `${s.extraIncomeTotal ? '+' : ''}${formatCents(s.extraIncomeTotal)}`)),
     hasGoal && h('a', { class: 'kv link', href: '#/settings' }, h('span', {}, 'Savings goal'), h('strong', {}, `−${formatCents(s.savingsGoal)}`)),
     h('div', { class: 'kv' }, h('span', {}, 'Spent'), h('strong', {}, formatCents(s.totalSpent))),
     spendingBar(s),
@@ -143,6 +172,9 @@ export function mainView() {
       h('span', { class: 'grow' }, 'Uncategorized'),
       h('span', { class: 'amount' }, formatCents(s.uncategorized.total)))));
   }
+  rows.push(h('li', {}, h('div', { class: 'row total-row' },
+    h('span', { class: 'grow' }, 'Total'),
+    h('span', { class: 'amount' }, formatCents(s.variableTotal)))));
 
   const fixedTitle = { week: 'Fixed · weekly', month: 'Fixed monthly', year: 'Fixed · this year' }[s.kind];
   return h('div', { class: 'view' },
@@ -151,9 +183,9 @@ export function mainView() {
     summary,
     h('h2', { class: 'section-title' }, 'Savings goal'),
     savingsSection(s),
-    h('h2', { class: 'section-title' }, fixedTitle),
-    fixedSection(s),
-    h('h2', { class: 'section-title' }, 'Variable spending by category'),
-    h('ul', { class: 'list card' }, rows),
+    ...(s.fixedItems.length || s.fixedSkipped.length
+      ? collapsible('fixed', fixedTitle, s.fixedTotal, () => fixedSection(s))
+      : [h('h2', { class: 'section-title' }, fixedTitle), fixedSection(s)]),
+    ...collapsible('variable', 'Variable spending by category', s.variableTotal, () => h('ul', { class: 'list card' }, rows)),
     addMenuButton());
 }

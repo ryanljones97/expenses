@@ -456,3 +456,13 @@ p.hint { margin-top: -4px; }
 .sheet-icon.income { background: var(--ok-bg); color: var(--ok); }
 .sheet-cancel { width: 100%; margin-top: 8px; border: 0; border-radius: 16px; min-height: 56px; font-weight: 700; color: var(--accent); background: var(--surface); }
 .kv-sub { color: var(--muted); font-size: 13px; font-weight: 400; }
+
+/* ---------- collapsible sections on Summary ---------- */
+.section-toggle {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 44px; margin: -8px 0; padding: 0; border: 0; background: transparent; cursor: pointer;
+  font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; text-align: left;
+}
+.toggle-hint { color: var(--accent); text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 650; }
+.section-toggle[aria-expanded="false"] .caret { display: inline-block; transform: rotate(-90deg); }
+.collapsed-total { width: 100%; border: 1px solid var(--border); font: inherit; color: inherit; text-align: left; cursor: pointer; }
