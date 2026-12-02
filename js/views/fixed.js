@@ -140,7 +140,7 @@ export function fixedListView() {
   return h('div', { class: 'view' },
     topbar('More'),
     moreTabs('fixed'),
-    h('p', { class: 'section-lead' }, 'Counted automatically every month, separate from your variable spending. ✕ stops or deletes one; to remove a single month, use ✕ on the Month screen.'),
+    h('p', { class: 'section-lead' }, 'Counted automatically every month, separate from your variable spending. ✕ stops or deletes one; to remove a single month, use ✕ on the Summary tab in Month view.'),
     s.fixedItems.length
       ? fixedTable(s.fixedByCategory, s.fixedTotal, { mode: 'manage' })
       : h('p', { class: 'empty' }, 'No fixed expenses yet. Add subscriptions, rent, insurance — anything that’s the same every month.'),

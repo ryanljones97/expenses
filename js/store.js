@@ -16,7 +16,7 @@ export const state = {
   incomes: [], // extra (one-off) income
   balances: [], // checking/savings entries
   lastBackupAt: null,
-  // What the Month screen shows: a week, month or year around `anchor`.
+  // What the Summary tab shows: a week, month or year around `anchor`.
   period: savedPeriod(),
   anchor: todayISO(),
 };

@@ -10,7 +10,7 @@ A phone-first app for simple monthly expense tracking. It installs to your home 
 
 | Screen | What's there |
 |---|---|
-| **Month** | **Week / Month / Year** toggle and a picker (‹ ›, or tap the month name). Income, savings goal, total spent, and **left to spend** in green, yellow or red with an "Over budget" warning. A colour bar shows fixed spending plus each category of variable spending. Then **Income** (your monthly income plus any extra income, with **+ Add income**), savings goal status, **fixed** expenses grouped by category, and **variable spending by category**. Tap a category to list its expenses. |
+| **Summary** | **Week / Month / Year** toggle and a picker (‹ ›, or tap the month name). Income, savings goal, total spent, and **left to spend** in green, yellow or red with an "Over budget" warning. A colour bar shows fixed spending plus each category of variable spending. Then **Income** (your monthly income plus any extra income, with **+ Add income**), savings goal status, **fixed** expenses grouped by category, and **variable spending by category**. Tap a category to list its expenses. |
 | **+ Add expense** | Amount, description, date, category (A–Z, with "+ New category…" right in the list), optional note. Turn on **Repeats every month** to add a subscription or bill instead. |
 | **Balances** | Enter your checking and savings balances whenever you like. Shows the latest totals, change since last month, a chart by month, a 6-month **forecast**, and the full history. |
 | **Categories** | Add, rename, reorder or delete. Renaming keeps every expense attached. Deleting a category that's in use asks where to move its expenses. |
@@ -19,7 +19,7 @@ A phone-first app for simple monthly expense tracking. It installs to your home 
 
 **Deleting things.** Every list has a ✕ that asks before deleting: expenses, extra income, balance entries, fixed expenses and categories.
 
-- **One month only:** on the Month view, ✕ on a fixed expense (or tapping it → *Remove for …*) removes it from **that month only**. It stays crossed out there with **Restore**, and keeps counting in other months.
+- **One month only:** on the Summary tab in Month view, ✕ on a fixed expense (or tapping it → *Remove for …*) removes it from **that month only**. It stays crossed out there with **Restore**, and keeps counting in other months.
 - **The recurring item:** in **More → Fixed expenses**, ✕ offers **Stop** (no longer counts from this month on; past months keep it) or **Delete everywhere** (removed from every month).
 
 **How the numbers work**
