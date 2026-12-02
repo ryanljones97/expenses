@@ -175,5 +175,6 @@ export function moreTabs(active) {
   const tab = (key, href, label) => h('a', { href, class: 'seg-tab', 'aria-current': active === key ? 'page' : null }, label);
   return h('nav', { class: 'seg-tabs', 'aria-label': 'More sections' },
     tab('settings', '#/settings', 'Settings'),
-    tab('fixed', '#/fixed', 'Fixed expenses'));
+    tab('fixed', '#/fixed', 'Fixed expenses'),
+    tab('categories', '#/categories', 'Categories'));
 }

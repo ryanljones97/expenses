@@ -40,8 +40,7 @@ function render() {
   root.replaceChildren(view ?? mainView());
 
   // highlight the tab for the current section
-  const section = hash.startsWith('#/categories') ? 'categories'
-    : hash.startsWith('#/settings') || hash.startsWith('#/fixed') ? 'more'
+  const section = hash.startsWith('#/settings') || hash.startsWith('#/fixed') || hash.startsWith('#/categories') ? 'more'
     : hash.startsWith('#/balances') ? 'balances'
     : 'home';
   for (const a of document.querySelectorAll('.tabbar a')) {

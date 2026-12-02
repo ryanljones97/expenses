@@ -2,7 +2,7 @@
 import { h, refresh, pickDialog, confirmDialog, alertDialog, toast } from '../dom.js';
 import { state, addCat, renameCat, moveCat, deleteCat } from '../store.js';
 import { usageCount } from '../categories.js';
-import { topbar } from './ui.js';
+import { topbar, moreTabs } from './ui.js';
 
 async function attempt(fn) {
   try {
@@ -65,7 +65,9 @@ export function categoriesView() {
   } }, newName, h('button', { type: 'submit', class: 'btn primary' }, 'Add'));
 
   return h('div', { class: 'view' },
-    topbar('Categories', { subtitle: 'Tap a name to rename it' }),
+    topbar('More'),
+    moreTabs('categories'),
+    h('p', { class: 'section-lead' }, 'Tap a name to rename it. ↑ ↓ change the order on the Summary tab.'),
     h('ul', { class: 'list card' }, rows),
     addForm);
 }

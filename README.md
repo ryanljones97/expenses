@@ -13,7 +13,7 @@ A phone-first app for simple monthly expense tracking. It installs to your home 
 | **Summary** | **Week / Month / Year** toggle and a picker (‹ ›, or tap the month name). Income, savings goal, total spent, and **left to spend** in green, yellow or red with an "Over budget" warning. A colour bar shows fixed spending plus each category of variable spending. Then **Income** (your monthly income plus any extra income, with **+ Add income**), savings goal status, **fixed** expenses grouped by category, and **variable spending by category**. Tap a category to list its expenses. |
 | **+ Add expense** | Amount, description, date, category (A–Z, with "+ New category…" right in the list), optional note. Turn on **Repeats every month** to add a subscription or bill instead. |
 | **Balances** | Enter your checking and savings balances whenever you like. Shows the latest totals, change since last month, a chart by month, a 6-month **forecast**, and the full history. |
-| **Categories** | Add, rename, reorder or delete. Renaming keeps every expense attached. Deleting a category that's in use asks where to move its expenses. |
+| **More → Categories** | Add, rename, reorder or delete. Renaming keeps every expense attached. Deleting a category that's in use asks where to move its expenses. |
 | **More → Settings** | Monthly income, monthly savings goal, backup and export. |
 | **More → Fixed expenses** | Subscriptions, rent, bills: counted automatically every month. |
 
