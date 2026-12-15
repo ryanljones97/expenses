@@ -79,8 +79,8 @@ export function moveCategory(categories, id, delta) {
 }
 
 /** How many expenses (and fixed items, if passed) use a category. */
-export function usageCount(expenses, categoryId, fixed = []) {
-  return [...expenses, ...fixed].reduce((n, e) => n + (e.categoryId === categoryId ? 1 : 0), 0);
+export function usageCount(expenses, categoryId, fixed = [], incomes = []) {
+  return [...expenses, ...fixed, ...incomes].reduce((n, e) => n + (e.categoryId === categoryId ? 1 : 0), 0);
 }
 
 /**
@@ -88,13 +88,14 @@ export function usageCount(expenses, categoryId, fixed = []) {
  * those expenses move there. Returns new arrays plus the changed expenses
  * (so the caller can persist just those in one transaction).
  */
-export function deleteCategory(categories, expenses, id, reassignToId = null, fixed = []) {
+export function deleteCategory(categories, expenses, id, reassignToId = null, fixed = [], incomes = []) {
   if (!categories.some((c) => c.id === id)) throw new Error('Category not found.');
   if (categories.length <= 1) throw new Error('You need at least one category.');
 
   const inUse = expenses.filter((e) => e.categoryId === id);
   const fixedInUse = fixed.filter((f) => f.categoryId === id);
-  if (inUse.length + fixedInUse.length > 0) {
+  const refundsInUse = incomes.filter((i) => i.categoryId === id);
+  if (inUse.length + fixedInUse.length + refundsInUse.length > 0) {
     const validTarget = reassignToId && reassignToId !== id && categories.some((c) => c.id === reassignToId);
     if (!validTarget) throw new Error('Choose another category to move its expenses to.');
   }
@@ -106,5 +107,6 @@ export function deleteCategory(categories, expenses, id, reassignToId = null, fi
     expenses: expenses.map((e) => changedById.get(e.id) ?? e),
     changed,
     changedFixed: fixedInUse.map((f) => ({ ...f, categoryId: reassignToId })),
+    changedIncomes: refundsInUse.map((i) => ({ ...i, categoryId: reassignToId })),
   };
 }

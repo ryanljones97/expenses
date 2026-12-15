@@ -4,8 +4,9 @@ import { isISODate, monthOf, shiftMonth, currentMonth } from './totals.js';
 import { assignColorSlots, cleanName, COLOR_SLOTS } from './categories.js';
 
 export const BACKUP_APP = 'expense-tracker';
-// v2 adds extra income, balances and skipped months. v1 files still import.
-export const BACKUP_VERSION = 2;
+// v2 adds extra income, balances and skipped months; v3 adds the tracking start
+// date, the savings goal and refund categories. Older files still import.
+export const BACKUP_VERSION = 3;
 
 /** data: { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances } */
 export function buildBackup(data, now = new Date()) {
@@ -14,7 +15,10 @@ export function buildBackup(data, now = new Date()) {
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
     currency: 'USD',
-    settings: { incomeCents: data.incomeCents, savingsGoalCents: data.savingsGoalCents },
+    settings: {
+      incomeCents: data.incomeCents, savingsGoalCents: data.savingsGoalCents,
+      startDate: data.startDate ?? null, savingsTargetCents: data.savingsTargetCents ?? 0,
+    },
     categories: data.categories,
     expenses: data.expenses,
     fixed: data.fixed,
@@ -65,6 +69,10 @@ export function parseBackup(text) {
   if (!isCents(incomeCents) || incomeCents < 0) fail('Income must be whole cents (0 or more).');
   if (!isCents(savingsGoalCents) || savingsGoalCents < 0) fail('Savings goal must be whole cents (0 or more).');
   if (savingsGoalCents > incomeCents) fail('Savings goal is more than income.');
+  const startDate = s.startDate ?? null;
+  if (startDate != null && !isISODate(startDate)) fail('The tracking start date must be YYYY-MM-DD.');
+  const savingsTargetCents = s.savingsTargetCents ?? 0;
+  if (!isCents(savingsTargetCents) || savingsTargetCents < 0) fail('The savings goal must be whole cents (0 or more).');
 
   // categories
   if (!Array.isArray(raw.categories) || raw.categories.length === 0) fail('The backup has no categories.');
@@ -129,9 +137,10 @@ export function parseBackup(text) {
     const where = `incomes[${i}]`;
     if (!isCents(x.amountCents) || x.amountCents <= 0) fail(`${where}: amount must be whole cents above 0.`);
     if (!isISODate(x.date)) fail(`${where}: date must be YYYY-MM-DD.`);
+    if (x.categoryId != null && !catIds.has(x.categoryId)) fail(`${where}: points to a category that isn’t in the backup.`);
     return {
       id: x.id, amountCents: x.amountCents, description: str(x.description, 80) || 'Income', date: x.date,
-      note: str(x.note, 500), createdAt: optStr(x.createdAt), updatedAt: optStr(x.updatedAt),
+      note: str(x.note, 500), categoryId: x.categoryId ?? null, createdAt: optStr(x.createdAt), updatedAt: optStr(x.updatedAt),
     };
   });
 
@@ -146,7 +155,10 @@ export function parseBackup(text) {
     return { id: b.id, date: b.date, checkingCents: b.checkingCents, savingsCents: b.savingsCents, updatedAt: optStr(b.updatedAt) };
   });
 
-  return { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances, exportedAt: optStr(raw.exportedAt) };
+  return {
+    incomeCents, savingsGoalCents, startDate, savingsTargetCents,
+    categories, expenses, fixed, incomes, balances, exportedAt: optStr(raw.exportedAt),
+  };
 }
 
 // --- CSV ------------------------------------------------------------------
@@ -169,7 +181,7 @@ export function buildCsv({ categories, expenses, fixed, incomes = [] }, throughM
     date: e.date, description: e.description, categoryId: e.categoryId, amountCents: e.amountCents, note: e.note ?? '', type: 'Expense',
   }));
   for (const x of incomes) {
-    rows.push({ date: x.date, description: x.description, categoryId: null, amountCents: x.amountCents, note: x.note ?? '', type: 'Income' });
+    rows.push({ date: x.date, description: x.description, categoryId: x.categoryId ?? null, amountCents: x.amountCents, note: x.note ?? '', type: x.categoryId ? 'Refund' : 'Income' });
   }
   for (const f of fixed) {
     const last = f.endMonth && f.endMonth < throughMonth ? f.endMonth : throughMonth;
@@ -190,4 +202,17 @@ export function buildCsv({ categories, expenses, fixed, incomes = [] }, throughM
   }
   // CRLF + BOM so Excel opens it as UTF-8 with proper rows.
   return '﻿' + lines.join('\r\n') + '\r\n';
+}
+
+// --- deleting entries ---------------------------------------------------------
+
+/**
+ * Dated entries between `from` and `to` (inclusive; either may be empty for
+ * "no limit"): expenses, extra income and refunds, and balance entries.
+ * Fixed expenses, categories and settings are not dated entries and are never
+ * included. Returns { expenses, incomes, balances }.
+ */
+export function entriesBetween({ expenses = [], incomes = [], balances = [] }, from = '', to = '') {
+  const within = (x) => typeof x.date === 'string' && (!from || x.date >= from) && (!to || x.date <= to);
+  return { expenses: expenses.filter(within), incomes: incomes.filter(within), balances: balances.filter(within) };
 }

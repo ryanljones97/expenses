@@ -7,6 +7,7 @@ import {
 } from '../js/totals.js';
 import { defaultCategories } from '../js/categories.js';
 import { validateIncome } from '../js/expenses.js';
+import { savedBetween, savingsProgress } from '../js/totals.js';
 
 const cats = defaultCategories();
 const exp = (date, amountCents, categoryId = 'cat-groceries') => ({ id: `${date}-${amountCents}`, date, amountCents, categoryId });
@@ -131,7 +132,7 @@ test('default date for a new entry follows the period on screen', () => {
 
 test('validateIncome', () => {
   assert.deepEqual(validateIncome({ amount: '1,200.5', description: ' Bonus ', date: '2026-12-01', note: '' }).income,
-    { amountCents: 120050, description: 'Bonus', date: '2026-12-01', note: '' });
+    { amountCents: 120050, description: 'Bonus', date: '2026-12-01', note: '', categoryId: null });
   assert.deepEqual(Object.keys(validateIncome({ amount: '0', description: '', date: 'x' }).errors).sort(), ['amount', 'date', 'description']);
 });
 
@@ -139,4 +140,64 @@ test('weeklyAmount: monthly × 12 ÷ 52, in whole cents', () => {
   assert.equal(weeklyAmount(260000), 60000);
   assert.equal(weeklyAmount(150000), 34615); // 34615.38...
   assert.equal(weeklyAmount(0), 0);
+});
+
+test('income with a category is a refund: it lowers that category, not adds to income', () => {
+  const s = monthSummary({
+    ...base, month: '2026-12',
+    expenses: [exp('2026-12-02', 12000, 'cat-groceries'), exp('2026-12-03', 5000, 'cat-dining')],
+    incomes: [
+      { id: 'r', amountCents: 2500, description: 'Returned milk', date: '2026-12-04', categoryId: 'cat-groceries' },
+      inc('2026-12-05', 10000),
+    ],
+  });
+  assert.equal(s.byCategory.find((b) => b.category.id === 'cat-groceries').total, 9500);
+  assert.equal(s.byCategory.find((b) => b.category.id === 'cat-groceries').refunded, 2500);
+  assert.equal(s.variableTotal, 14500); // 17000 spent - 2500 refunded
+  assert.equal(s.refundTotal, 2500);
+  assert.equal(s.extraIncomeTotal, 10000); // the refund is not income
+  assert.equal(s.income, 310000 + 10000);
+  assert.equal(s.remaining, 320000 - 14500);
+  assert.equal(validateIncome({ amount: '25', description: 'Return', date: '2026-12-04', categoryId: 'nope' }, cats).errors.categoryId, 'Pick a category');
+  assert.equal(validateIncome({ amount: '25', description: 'Return', date: '2026-12-04', categoryId: 'cat-dining' }, cats).income.categoryId, 'cat-dining');
+});
+
+test('before tracking started, monthly income, set-aside and fixed bills do not count', () => {
+  const data = {
+    ...base, savingsGoalCents: 50000, startDate: '2026-11-15',
+    fixed: [{ id: 'm', name: 'Mortgage', amountCents: 260000, categoryId: 'cat-utilities', startMonth: '2026-01' }],
+  };
+  const oct = monthSummary({ ...data, month: '2026-10' });
+  assert.equal(oct.income, 0);
+  assert.equal(oct.fixedTotal, 0);
+  assert.equal(oct.savingsGoal, 0);
+  assert.equal(oct.beforeStart, true);
+  const nov = monthSummary({ ...data, month: '2026-11' }); // the start month counts in full
+  assert.equal(nov.income, 310000);
+  assert.equal(nov.fixedTotal, 260000);
+  assert.equal(nov.beforeStart, false);
+  const weekBefore = periodSummary({ ...data, kind: 'week', anchor: '2026-11-10' }); // Nov 8-14
+  assert.equal(weekBefore.income, 0);
+  assert.equal(weekBefore.fixedTotal, 0);
+  const weekOf = periodSummary({ ...data, kind: 'week', anchor: '2026-11-15' }); // Nov 15-21
+  assert.equal(weekOf.fixedTotal, 60000);
+  const year = periodSummary({ ...data, kind: 'year', anchor: '2026-06-01' });
+  assert.equal(year.income, 310000 * 2); // Nov + Dec only
+});
+
+test('running savings: income minus spending, day by day, since tracking started', () => {
+  const data = {
+    incomeCents: 310000, // 100.00 a day in December
+    fixed: [{ id: 'm', name: 'Mortgage', amountCents: 155000, categoryId: 'cat-utilities', startMonth: '2026-01' }], // 50.00 a day
+    expenses: [exp('2026-12-02', 3000), exp('2026-12-20', 999999)],
+    incomes: [inc('2026-12-03', 2000), { id: 'r', amountCents: 500, description: 'Refund', date: '2026-12-04', categoryId: 'cat-groceries' }],
+  };
+  // Dec 1-10: 10 days x (100 - 50) = 500.00, - 30.00 spent + 20.00 extra + 5.00 refund = 495.00
+  assert.equal(savedBetween({ from: '2026-12-01', to: '2026-12-10', ...data }), 49500);
+  const p = savingsProgress({ startDate: '2026-12-01', today: '2026-12-10', ...data });
+  assert.equal(p.saved, 49500);
+  assert.equal(p.thisWeek, 25000); // week of Dec 6-10: 5 days x 50.00, nothing else
+  // Overspending pulls the running total down.
+  assert.ok(savingsProgress({ startDate: '2026-12-01', today: '2026-12-20', ...data }).saved < 0);
+  assert.deepEqual(savingsProgress({ startDate: '2026-12-11', today: '2026-12-10', ...data }), { saved: 0, thisWeek: 0 });
 });

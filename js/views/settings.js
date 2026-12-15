@@ -1,9 +1,10 @@
 // Settings: income, savings goal, backup/export. (API key arrives in Phase 3.)
 import { h, toast, refresh, confirmDialog, alertDialog } from '../dom.js';
-import { state, setIncome, setSavingsGoal, snapshot, markBackedUp, replaceAll } from '../store.js';
+import { state, setIncome, setSavingsGoal, snapshot, markBackedUp, replaceAll, setStartDate, setSavingsTarget } from '../store.js';
 import { parseCents, centsToInput, formatCents } from '../money.js';
 import { buildBackup, parseBackup, buildCsv } from '../backup.js';
 import { todayISO } from '../totals.js';
+import { shortDate } from './ui.js';
 import { topbar, field, moreTabs } from './ui.js';
 
 /** A one-field money form. save(cents) may throw to show an error. */
@@ -117,6 +118,28 @@ function backupSection() {
     fileInput);
 }
 
+/** When tracking started: nothing monthly counts before it, and savings count from it. */
+function startDateForm() {
+  const wrap = h('div');
+  function draw(error) {
+    const input = h('input', { type: 'date', value: state.startDate ?? todayISO(), max: todayISO(), required: true });
+    wrap.replaceChildren(h('form', { class: 'form card', novalidate: true, onSubmit: async (e) => {
+      e.preventDefault();
+      try {
+        await setStartDate(input.value);
+      } catch (err) {
+        return draw(err.message);
+      }
+      toast(`Tracking since ${shortDate(input.value)}`);
+      draw();
+    } },
+      field('Tracking since', input, error, 'The day you started using the app. Earlier weeks and months don’t count your monthly income or bills, and your savings bar counts from this day.'),
+      h('button', { type: 'submit', class: 'btn primary' }, 'Save date')));
+  }
+  draw();
+  return wrap;
+}
+
 export function settingsView() {
   return h('div', { class: 'view' },
     topbar('More'),
@@ -130,14 +153,26 @@ export function settingsView() {
       done: (c) => `Income set to ${formatCents(c)}`,
     }),
     moneyForm({
-      label: 'Monthly savings goal ($)',
-      hint: 'Set aside every month. Your “left to spend” is income minus this. Leave blank or 0 for no goal.',
-      button: 'Save goal',
+      label: 'Monthly set-aside ($)',
+      hint: 'Put aside every month before you budget. Your “left to spend” is income minus this. Leave blank or 0 for none.',
+      button: 'Save set-aside',
       initialCents: state.savingsGoalCents,
       save: setSavingsGoal,
+      done: (c) => (c ? `Monthly set-aside: ${formatCents(c)}` : 'Monthly set-aside removed'),
+    }),
+    moneyForm({
+      label: 'Savings goal ($)',
+      hint: 'The total you’re working toward, shown as a bar at the top of Summary. Leave blank or 0 to just track what you’ve kept.',
+      button: 'Save goal',
+      initialCents: state.savingsTargetCents,
+      save: setSavingsTarget,
       done: (c) => (c ? `Savings goal set to ${formatCents(c)}` : 'Savings goal removed'),
     }),
+    startDateForm(),
     backupSection(),
+    h('a', { class: 'card row', href: '#/entries' },
+      h('span', { class: 'grow' }, 'Delete entries', h('small', {}, 'By date range, or one line item at a time')),
+      h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
     h('section', { class: 'card note' },
       h('h2', {}, 'Privacy'),
       h('p', {}, 'Everything you enter is stored only on this device, in this browser. There are no accounts, no servers and no analytics. The app never sends anything anywhere.')));

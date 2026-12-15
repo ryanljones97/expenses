@@ -9,6 +9,8 @@ import { settingsView } from './views/settings.js';
 import { fixedListView, fixedFormView } from './views/fixed.js';
 import { incomeFormView, incomeListView } from './views/income.js';
 import { balancesView, balanceFormView } from './views/balances.js';
+import { savingsGoalFormView } from './views/savings.js';
+import { entriesView } from './views/entries.js';
 
 const routes = [
   [/^#\/?$/, () => mainView()],
@@ -21,6 +23,8 @@ const routes = [
   [/^#\/income$/, () => incomeListView()],
   [/^#\/income\/new$/, () => incomeFormView(null)],
   [/^#\/income\/([^/?]+)$/, (m) => incomeFormView(decodeURIComponent(m[1]))],
+  [/^#\/savings-goal$/, () => savingsGoalFormView()],
+  [/^#\/entries$/, () => entriesView()],
   [/^#\/balances$/, () => balancesView()],
   [/^#\/balances\/new$/, () => balanceFormView(null)],
   [/^#\/balances\/([^/?]+)$/, (m) => balanceFormView(decodeURIComponent(m[1]))],
@@ -41,7 +45,7 @@ function render() {
   root.replaceChildren(view ?? mainView());
 
   // highlight the tab for the current section
-  const section = hash.startsWith('#/settings') || hash.startsWith('#/fixed') || hash.startsWith('#/categories') ? 'more'
+  const section = ['#/settings', '#/fixed', '#/categories', '#/entries'].some((p) => hash.startsWith(p)) ? 'more'
     : hash.startsWith('#/balances') ? 'balances'
     : 'home';
   for (const a of document.querySelectorAll('.tabbar a')) {
@@ -76,7 +80,16 @@ function showUpdateBar(worker) {
   });
   document.body.append(h('div', { class: 'update-bar', role: 'status' },
     h('span', {}, 'A new version is ready.'),
-    h('button', { class: 'btn primary', onClick: () => { reloading = true; worker.postMessage('SKIP_WAITING'); } }, 'Reload')));
+    h('button', { class: 'btn primary', onClick: async () => {
+      reloading = true;
+      // Use whichever version is waiting NOW (the one this bar first saw may
+      // have been replaced by a newer one); if none, or nothing happens, reload.
+      const reg = await navigator.serviceWorker.getRegistration().catch(() => null);
+      const waiting = reg?.waiting ?? worker;
+      if (waiting && waiting.state !== 'redundant') waiting.postMessage('SKIP_WAITING');
+      else location.reload();
+      setTimeout(() => location.reload(), 3000);
+    } }, 'Reload')));
 }
 
 if ('serviceWorker' in navigator) {

@@ -5,6 +5,8 @@ import { periodSummary } from '../totals.js';
 import { formatCents } from '../money.js';
 import { periodNav, periodToggle, addMenuButton, periodWord } from './ui.js';
 import { fixedTable } from './fixed.js';
+import { savingsBar } from './savings.js';
+import { shortDate } from './ui.js';
 
 const STATUS_TEXT = { ok: 'On track', warn: 'Running low', over: 'Over budget' };
 
@@ -74,7 +76,7 @@ function fixedSection(s) {
 function savingsSection(s) {
   if (s.savings === 'none') {
     return h('a', { class: 'card row savings-empty', href: '#/settings' },
-      h('span', { class: 'grow' }, 'Set a monthly savings goal', h('small', {}, 'Set aside a fixed amount before you budget')),
+      h('span', { class: 'grow' }, 'Set a monthly set-aside', h('small', {}, 'Put a fixed amount aside before you budget')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
   }
   const goal = formatCents(s.savingsGoal);
@@ -124,6 +126,42 @@ function collapsible(key, title, total, content) {
   ];
 }
 
+/**
+ * "Variable income" line with a ▾ toggle. Open, it lists what came in this
+ * period by category: extra income (no category, counted as income) and
+ * refunds per category (which lower that category's spending instead).
+ */
+function variableIncomeRows(s) {
+  const open = isCollapsed('varIncomeOpen'); // stored flag: '1' = open
+  const head = h('button', { type: 'button', class: 'kv kv-toggle', 'aria-expanded': open ? 'true' : 'false', onClick: () => toggleCollapsed('varIncomeOpen') },
+    h('span', {}, 'Variable income', h('span', { class: 'caret', 'aria-hidden': 'true' }, ' ▾')),
+    h('strong', { class: s.extraIncomeTotal ? 'income-amount' : 'muted' }, `${s.extraIncomeTotal ? '+' : ''}${formatCents(s.extraIncomeTotal)}`));
+  if (!open) return [head];
+
+  const groups = [];
+  if (s.extraIncomes.length) {
+    groups.push({ dot: 'c-1', name: 'No category', sub: 'extra income', count: s.extraIncomes.length, total: s.extraIncomeTotal, sign: '+' });
+  }
+  const byCat = new Map();
+  for (const r of s.refunds) {
+    const g = byCat.get(r.categoryId) ?? { total: 0, count: 0 };
+    g.total += r.amountCents;
+    g.count += 1;
+    byCat.set(r.categoryId, g);
+  }
+  for (const c of [...state.categories].sort((a, b) => a.order - b.order)) {
+    const g = byCat.get(c.id);
+    if (g) groups.push({ dot: `c${c.colorSlot ?? -1}`, name: c.name, sub: `refund · lowers ${c.name} spending`, ...g, sign: '−' });
+  }
+  const list = groups.length
+    ? groups.map((g) => h('a', { class: 'vi-row', href: '#/income' },
+        h('span', { class: `dot ${g.dot}`, 'aria-hidden': 'true' }),
+        h('span', { class: 'grow' }, g.name, h('small', {}, `${g.count} ${g.count === 1 ? 'entry' : 'entries'} · ${g.sub}`)),
+        h('span', { class: 'amount income-amount' }, `${g.sign}${formatCents(g.total)}`)))
+    : [h('a', { class: 'vi-row vi-empty', href: '#/income/new' }, h('span', { class: 'grow' }, 'Nothing extra this period', h('small', {}, '+ Add income'))) ];
+  return [head, h('div', { class: 'vi-breakdown' }, list)];
+}
+
 export function mainView() {
   const s = periodSummary({
     kind: state.period,
@@ -134,15 +172,14 @@ export function mainView() {
     expenses: state.expenses,
     fixed: state.fixed,
     incomes: state.incomes,
+    startDate: state.startDate,
   });
   const hasGoal = s.savingsGoal > 0;
 
   const summary = h('section', { class: `card summary status-${s.status}` },
     h('a', { class: 'kv link', href: '#/income' }, h('span', {}, 'Income'), h('strong', {}, formatCents(s.baseIncome))),
-    h('a', { class: 'kv link', href: '#/income' },
-      h('span', {}, 'Variable income'),
-      h('strong', { class: s.extraIncomeTotal ? 'income-amount' : 'muted' }, `${s.extraIncomeTotal ? '+' : ''}${formatCents(s.extraIncomeTotal)}`)),
-    hasGoal && h('a', { class: 'kv link', href: '#/settings' }, h('span', {}, 'Savings goal'), h('strong', {}, `−${formatCents(s.savingsGoal)}`)),
+    ...variableIncomeRows(s),
+    hasGoal && h('a', { class: 'kv link', href: '#/settings' }, h('span', {}, 'Set aside'), h('strong', {}, `−${formatCents(s.savingsGoal)}`)),
     h('div', { class: 'kv' }, h('span', {}, 'Spent'), h('strong', {}, formatCents(s.totalSpent))),
     spendingBar(s),
     (hasGoal || s.fixedTotal > 0) && h('p', { class: 'stack-key' },
@@ -155,7 +192,8 @@ export function mainView() {
         h('span', { class: 'badge' }, STATUS_TEXT[s.status])),
       h('strong', { class: 'big' }, formatCents(s.remaining))),
     s.status === 'over' && h('p', { class: 'over-banner', role: 'alert' }, `Over budget by ${formatCents(-s.remaining)}`),
-    s.weekly && h('p', { class: 'prorate-note' }, 'Monthly amounts (income, savings goal, fixed) are shown as a weekly amount: × 12 ÷ 52, the same every week.'),
+    s.weekly && h('p', { class: 'prorate-note' }, 'Monthly amounts (income, set-aside, fixed) are shown as a weekly amount: × 12 ÷ 52, the same every week.'),
+    s.beforeStart && h('p', { class: 'prorate-note' }, `This is before you started tracking (${shortDate(state.startDate)}), so monthly income, set-aside and bills aren’t counted.`),
     state.incomeCents === 0 && h('a', { class: 'hint-link', href: '#/settings' }, 'Set your monthly income →'));
 
   const rows = s.byCategory.map(({ category, total, count }) =>
@@ -178,10 +216,11 @@ export function mainView() {
 
   const fixedTitle = { week: 'Fixed · weekly', month: 'Fixed monthly', year: 'Fixed · this year' }[s.kind];
   return h('div', { class: 'view' },
+    savingsBar(),
     periodToggle(),
     periodNav(),
     summary,
-    h('h2', { class: 'section-title' }, 'Savings goal'),
+    h('h2', { class: 'section-title' }, `This ${periodWord()}’s set-aside`),
     savingsSection(s),
     ...(s.fixedItems.length || s.fixedSkipped.length
       ? collapsible('fixed', fixedTitle, s.fixedTotal, () => fixedSection(s))

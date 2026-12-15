@@ -1,7 +1,7 @@
 // Checking & savings balances you enter by hand, month-to-month history and a
 // simple forecast. Pure functions: no DOM, no IndexedDB. All amounts are cents.
 import { parseCents } from './money.js';
-import { isISODate, monthOf, shiftMonth, todayISO } from './totals.js';
+import { isISODate, monthOf, shiftMonth, todayISO, fixedCountsIn, daysInMonth } from './totals.js';
 
 /** input: raw form strings { date, checking, savings }. Balances may be negative (overdraft). */
 export function validateBalance(input, today = todayISO()) {
@@ -52,13 +52,15 @@ export function slope(points) {
 
 export const FORECAST_MONTHS = 6;
 export const TREND_LOOKBACK = 12;
+/** Months of balances needed before trusting their trend over the budget. */
+export const TREND_MIN_MONTHS = 3;
 
 /**
  * Project balances forward from the latest month.
- * - 'trend':  2+ months of history → average monthly change (least-squares line
+ * - 'trend':  3+ months of history → average monthly change (least-squares line
  *             over the last 12 months), continued from the latest balance.
- * - 'budget': only 1 month → use `budgetMonthly` ({ checking, savings } cents per
- *             month, worked out from the budget by the caller).
+ * - 'budget': fewer months → use `budgetMonthly` ({ checking, savings } cents per
+ *             month, from monthlyPlan()).
  * - 'none':   nothing to go on.
  * Returns { method, perMonth: { checking, savings, total }, points: [{ month, checking, savings, total }] }.
  */
@@ -69,7 +71,7 @@ export function forecastBalances(series, { months = FORECAST_MONTHS, budgetMonth
   let method;
   let perMonth;
   const recent = series.slice(-TREND_LOOKBACK);
-  if (recent.length >= 2) {
+  if (recent.length >= TREND_MIN_MONTHS) {
     method = 'trend';
     const fit = (key) => slope(recent.map((p) => ({ x: monthIndex(p.month), y: p[key] })));
     perMonth = { checking: Math.round(fit('checking')), savings: Math.round(fit('savings')) };
@@ -88,4 +90,44 @@ export function forecastBalances(series, { months = FORECAST_MONTHS, budgetMonth
     points.push({ month: shiftMonth(last.month, k), checking, savings, total: checking + savings });
   }
   return { method, perMonth, points };
+}
+
+/**
+ * What a typical month looks like on paper, for the forecast:
+ *   net = monthly income + extra income − fixed bills − variable spending (net of refunds)
+ * then the monthly set-aside goes to savings (up to what's left) and the rest to checking.
+ *
+ * Extra income and spending are averaged over the last (up to 6) FULL months
+ * since tracking started. With no full month yet, this month so far is used,
+ * projected to a whole month once a week has passed.
+ */
+export function monthlyPlan({ incomeCents, savingsGoalCents = 0, fixed = [], expenses = [], incomes = [], startDate, today = todayISO() }) {
+  const thisMonth = monthOf(today);
+  const fixedNow = fixed.filter((f) => fixedCountsIn(f, thisMonth)).reduce((t, f) => t + f.amountCents, 0);
+  const inMonth = (list, m) => list.filter((x) => monthOf(x.date) === m);
+  const spendingIn = (m) => inMonth(expenses, m).reduce((t, e) => t + e.amountCents, 0)
+    - inMonth(incomes, m).filter((i) => i.categoryId).reduce((t, i) => t + i.amountCents, 0);
+  const extraIn = (m) => inMonth(incomes, m).filter((i) => !i.categoryId).reduce((t, i) => t + i.amountCents, 0);
+
+  const full = [];
+  for (let m = monthOf(startDate ?? today); m < thisMonth; m = shiftMonth(m, 1)) full.push(m);
+  const recent = full.slice(-6);
+
+  let variable;
+  let extra;
+  let basis;
+  if (recent.length) {
+    variable = Math.round(recent.reduce((t, m) => t + spendingIn(m), 0) / recent.length);
+    extra = Math.round(recent.reduce((t, m) => t + extraIn(m), 0) / recent.length);
+    basis = recent.length === 1 ? 'your spending last month' : `your average spending over the last ${recent.length} months`;
+  } else {
+    const day = Number(today.slice(8, 10));
+    const sofar = spendingIn(thisMonth);
+    variable = day >= 7 ? Math.round((sofar * daysInMonth(thisMonth)) / day) : sofar;
+    extra = extraIn(thisMonth);
+    basis = day >= 7 ? 'your spending so far this month, projected to a full month' : 'your spending so far this month (early in the month, so this will firm up)';
+  }
+  const net = incomeCents + extra - fixedNow - variable;
+  const toSavings = Math.min(savingsGoalCents, Math.max(net, 0));
+  return { income: incomeCents, extra, fixed: fixedNow, variable, net, toSavings, toChecking: net - toSavings, basis, months: recent.length };
 }

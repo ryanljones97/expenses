@@ -16,6 +16,8 @@ export const state = {
   incomes: [], // extra (one-off) income
   balances: [], // checking/savings entries
   lastBackupAt: null,
+  startDate: null, // "YYYY-MM-DD": when tracking started; nothing monthly counts before it
+  savingsTargetCents: 0, // the savings goal shown as a bar on Summary
   // What the Summary tab shows: a week, month or year around `anchor`.
   period: savedPeriod(),
   anchor: todayISO(),
@@ -42,7 +44,7 @@ export async function load() {
       settings: { put: [{ key: 'seeded', value: true }] },
     });
   }
-  const [income, goal, lastBackupAt, oldScanKey, stored, expenses, fixed, incomes, balances] = await Promise.all([
+  const [income, goal, lastBackupAt, oldScanKey, stored, expenses, fixed, incomes, balances, startDate, target] = await Promise.all([
     db.getSetting('incomeCents', 0),
     db.getSetting('savingsGoalCents', 0),
     db.getSetting('lastBackupAt', null),
@@ -52,6 +54,8 @@ export async function load() {
     db.getAll('fixed'),
     db.getAll('incomes'),
     db.getAll('balances'),
+    db.getSetting('startDate', null),
+    db.getSetting('savingsTargetCents', 0),
   ]);
   // Categories saved before colours existed get one now (once).
   const categories = assignColorSlots(stored);
@@ -73,6 +77,29 @@ export async function load() {
   state.fixed = fixed.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
   state.incomes = incomes;
   state.balances = balances.sort((a, b) => b.date.localeCompare(a.date));
+  state.savingsTargetCents = target;
+
+  // Tracking start: first time, use the earliest thing entered (or today), and keep it.
+  if (startDate) state.startDate = startDate;
+  else {
+    const dates = [...expenses, ...incomes, ...balances].map((x) => x.date).filter(Boolean).sort();
+    state.startDate = dates[0] && dates[0] < todayISO() ? dates[0] : todayISO();
+    await db.setSetting('startDate', state.startDate);
+  }
+}
+
+export async function setStartDate(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso ?? '')) throw new Error('Pick a date.');
+  if (iso > todayISO()) throw new Error('The start date can’t be in the future.');
+  await db.setSetting('startDate', iso);
+  state.startDate = iso;
+}
+
+export async function setSavingsTarget(cents) {
+  assertCents(cents);
+  if (cents < 0) throw new Error('The goal can’t be negative.');
+  await db.setSetting('savingsTargetCents', cents);
+  state.savingsTargetCents = cents;
 }
 
 export async function setIncome(cents) {
@@ -122,12 +149,13 @@ export const renameCat = (id, name) => saveCategories(renameCategory(state.categ
 export const moveCat = (id, delta) => saveCategories(moveCategory(state.categories, id, delta));
 
 export async function deleteCat(id, reassignToId) {
-  const result = deleteCategory(state.categories, state.expenses, id, reassignToId, state.fixed);
+  const result = deleteCategory(state.categories, state.expenses, id, reassignToId, state.fixed, state.incomes);
   // Reassign expenses + fixed items and remove the category atomically.
   await db.write({
     categories: { put: result.categories, del: [id] },
     expenses: { put: result.changed },
     fixed: { put: result.changedFixed },
+    incomes: { put: result.changedIncomes },
   });
   await load();
 }
@@ -215,8 +243,8 @@ export async function deleteBalance(id) {
 
 /** Plain copy of everything a backup contains. */
 export function snapshot() {
-  const { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances } = state;
-  return { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances };
+  const { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances, startDate, savingsTargetCents } = state;
+  return { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances, startDate, savingsTargetCents };
 }
 
 export async function markBackedUp() {
@@ -235,6 +263,8 @@ export async function replaceAll(data) {
       { key: 'incomeCents', value: data.incomeCents },
       { key: 'savingsGoalCents', value: data.savingsGoalCents },
       { key: 'seeded', value: true },
+      ...(data.startDate ? [{ key: 'startDate', value: data.startDate }] : []),
+      { key: 'savingsTargetCents', value: data.savingsTargetCents ?? 0 },
     ] },
     categories: { clear: true, put: data.categories },
     expenses: { clear: true, put: data.expenses },
@@ -242,5 +272,16 @@ export async function replaceAll(data) {
     incomes: { clear: true, put: data.incomes },
     balances: { clear: true, put: data.balances },
   });
+  await load();
+}
+
+// --- deleting entries -----------------------------------------------------------
+
+/**
+ * Permanently delete the given entries in one transaction.
+ * sel: { expenses: [id], incomes: [id], balances: [id] }
+ */
+export async function deleteEntries({ expenses = [], incomes = [], balances = [] }) {
+  await db.write({ expenses: { del: expenses }, incomes: { del: incomes }, balances: { del: balances } });
   await load();
 }

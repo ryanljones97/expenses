@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBackup, parseBackup, buildCsv, csvCell } from '../js/backup.js';
+import { buildBackup, parseBackup, buildCsv, csvCell, entriesBetween } from '../js/backup.js';
 import { defaultCategories } from '../js/categories.js';
 import { defaultDateFor } from '../js/totals.js';
 
@@ -134,4 +134,36 @@ test('CSV: extra income rows, and skipped fixed months left out', () => {
     '2026-10-15,2026-10,Bonus,,250.00,Income,',
     '2026-11-01,2026-11,Gym,Other,40.00,Fixed monthly,',
   ]);
+});
+
+test('v3 backup keeps the start date, savings goal and refund categories', () => {
+  const data = {
+    ...sample(), startDate: '2026-11-03', savingsTargetCents: 500000,
+    incomes: [{ id: 'r', amountCents: 2500, description: 'Return', date: '2026-11-20', note: '', categoryId: 'cat-groceries' }],
+    balances: [],
+  };
+  const parsed = parseBackup(json(buildBackup(data)));
+  assert.equal(parsed.startDate, '2026-11-03');
+  assert.equal(parsed.savingsTargetCents, 500000);
+  assert.equal(parsed.incomes[0].categoryId, 'cat-groceries');
+  const bad = JSON.parse(json(buildBackup(data))); bad.incomes[0].categoryId = 'gone';
+  assert.throws(() => parseBackup(json(bad)), /category that isn’t in the backup/);
+  const csv = buildCsv({ ...data, fixed: [] }, '2026-11');
+  assert.ok(csv.includes('2026-11-20,2026-11,Return,Groceries,25.00,Refund,'));
+});
+
+test('delete by date range: inclusive at both ends; open ends mean no limit; fixed never included', () => {
+  const data = {
+    expenses: [{ id: 'a', date: '2026-11-28' }, { id: 'b', date: '2026-11-29' }, { id: 'c', date: '2026-12-05' }],
+    incomes: [{ id: 'i', date: '2026-11-01' }, { id: 'r', date: '2026-11-29', categoryId: 'g' }],
+    balances: [{ id: 'x', date: '2026-11-01' }, { id: 'y', date: '2026-12-01' }],
+    fixed: [{ id: 'f', startMonth: '2026-01' }],
+  };
+  const ids = (sel) => [sel.expenses, sel.incomes, sel.balances].map((l) => l.map((x) => x.id));
+  // "Everything before Nov 29": no From, To = Nov 28.
+  assert.deepEqual(ids(entriesBetween(data, '', '2026-11-28')), [['a'], ['i'], ['x']]);
+  assert.deepEqual(ids(entriesBetween(data, '2026-11-29', '2026-11-29')), [['b'], ['r'], []]);
+  assert.deepEqual(ids(entriesBetween(data, '2026-12-01', '')), [['c'], [], ['y']]);
+  assert.equal(entriesBetween(data).expenses.length, 3);
+  assert.ok(!('fixed' in entriesBetween(data)));
 });

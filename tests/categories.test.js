@@ -148,3 +148,11 @@ test('validateFixed', () => {
   assert.deepEqual(ok.fixed, { name: 'Rent', amountCents: 145000, categoryId: 'cat-utilities' });
   assert.deepEqual(Object.keys(validateFixed({ name: '', amount: '-1', categoryId: 'x' }, defaultCategories()).errors).sort(), ['amount', 'categoryId', 'name']);
 });
+
+test('deleting a category also moves refunds that point at it', () => {
+  const incomes = [{ id: 'r', amountCents: 500, description: 'Return', date: '2026-12-01', categoryId: 'cat-shopping' }];
+  assert.equal(usageCount([], 'cat-shopping', [], incomes), 1);
+  assert.throws(() => deleteCategory(defaultCategories(), [], 'cat-shopping', null, [], incomes), /move its expenses/);
+  const r = deleteCategory(defaultCategories(), [], 'cat-shopping', 'cat-other', [], incomes);
+  assert.deepEqual(r.changedIncomes.map((i) => i.categoryId), ['cat-other']);
+});

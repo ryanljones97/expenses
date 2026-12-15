@@ -466,3 +466,46 @@ p.hint { margin-top: -4px; }
 .toggle-hint { color: var(--accent); text-transform: none; letter-spacing: 0; font-size: 14px; font-weight: 650; }
 .section-toggle[aria-expanded="false"] .caret { display: inline-block; transform: rotate(-90deg); }
 .collapsed-total { width: 100%; border: 1px solid var(--border); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+
+/* ---------- savings goal bar (top of Summary) ---------- */
+.savings-bar { display: block; padding: 14px 16px; margin-top: 8px; }
+.sb-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-variant-numeric: tabular-nums; }
+.sb-title { font-weight: 700; }
+.sb-head strong { font-size: 20px; }
+.sb-of { color: var(--muted); font-size: 15px; }
+.sb-meter { height: 12px; border-radius: 6px; background: var(--border); overflow: hidden; margin: 10px 0 8px; }
+.sb-meter span { display: block; height: 100%; border-radius: inherit; background: var(--ok); transition: width .3s ease; }
+.sb-sub { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.sb-sub .pos { color: var(--ok); font-weight: 650; }
+.sb-sub .neg, .savings-bar .neg { color: var(--over); font-weight: 650; }
+.link-text { color: var(--accent); font-weight: 650; }
+.icon-btn:disabled { opacity: .25; cursor: default; }
+
+/* forecast breakdown */
+.plan { margin: 8px 0 4px; border-top: 1px solid var(--border); padding-top: 6px; }
+.plan .kv { min-height: 34px; font-size: 15px; }
+.plan .kv strong { font-weight: 600; }
+.plan .plan-net { border-top: 1px solid var(--border); margin-top: 2px; }
+.plan .plan-net strong { font-weight: 750; }
+
+/* ---------- Variable income drop-down ---------- */
+.kv-toggle { width: 100%; border: 0; background: transparent; font: inherit; color: inherit; text-align: left; cursor: pointer; padding: 0; }
+.kv-toggle .caret { color: var(--muted); font-size: 13px; display: inline-block; transition: transform .15s; }
+.kv-toggle[aria-expanded="false"] .caret { transform: rotate(-90deg); }
+.vi-breakdown { margin: -4px 0 8px; padding: 4px 0 4px 12px; border-left: 2px solid var(--border); }
+.vi-row { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; }
+.vi-row .grow { display: flex; flex-direction: column; font-size: 16px; }
+.vi-row small { color: var(--muted); font-size: 13px; }
+.vi-row .amount { font-size: 16px; }
+.vi-empty small { color: var(--accent); font-weight: 650; }
+
+/* ---------- Delete entries ---------- */
+.entries-filter { padding: 14px 16px; gap: 12px; }
+.date-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.date-pair .field span { font-weight: 600; font-size: 15px; }
+.quick-ranges { display: flex; flex-wrap: wrap; gap: 8px; }
+.quick-ranges .chip { margin-left: 0; }
+.kind-chips { display: flex; flex-direction: column; gap: 2px; }
+.kind-chip { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.kind-chip input { width: 22px; height: 22px; min-height: 0; padding: 0; appearance: auto; accent-color: var(--accent); flex: none; }
+.delete-all { width: 100%; margin: 0 0 16px; }

@@ -1,28 +1,18 @@
 // Balances: checking & savings you enter by hand, month-to-month history and a forecast.
 import { h, svg, toast, refresh, confirmDialog } from '../dom.js';
 import { state, saveBalance, deleteBalance } from '../store.js';
-import { monthlyBalances, forecastBalances, validateBalance, FORECAST_MONTHS } from '../balances.js';
+import { monthlyBalances, forecastBalances, validateBalance, monthlyPlan, FORECAST_MONTHS, TREND_MIN_MONTHS } from '../balances.js';
 import { formatCents, centsToInput } from '../money.js';
-import { monthLabel, periodSummary, shiftMonth, currentMonth, todayISO } from '../totals.js';
+import { monthLabel, todayISO } from '../totals.js';
 import { topbar, field, deletableRow, shortDate } from './ui.js';
 
 const SHOWN_MONTHS = 12; // history shown on the chart
 
-/** Budget-based monthly change, used when there's only one month of balances. */
-function budgetMonthly() {
-  const summarize = (m) => periodSummary({
-    kind: 'month', anchor: `${m}-01`, incomeCents: state.incomeCents, savingsGoalCents: state.savingsGoalCents,
-    categories: state.categories, expenses: state.expenses, fixed: state.fixed, incomes: state.incomes,
-  });
-  // Average of the last 3 months that had any activity; otherwise this month's plan.
-  const recent = [1, 2, 3].map((k) => summarize(shiftMonth(currentMonth(), -k)))
-    .filter((s) => s.variableTotal > 0 || s.extraIncomeTotal > 0);
-  const used = recent.length ? recent : [summarize(currentMonth())];
-  const avg = (f) => used.reduce((t, s) => t + f(s), 0) / used.length;
-  const net = avg((s) => s.income - s.totalSpent);
-  const toSavings = Math.min(avg((s) => s.savingsGoal), Math.max(net, 0));
-  return { checking: net - toSavings, savings: toSavings };
-}
+/** A typical month on paper (see monthlyPlan): used for the forecast until there are 3 months of balances. */
+const plan = () => monthlyPlan({
+  incomeCents: state.incomeCents, savingsGoalCents: state.savingsGoalCents, fixed: state.fixed,
+  expenses: state.expenses, incomes: state.incomes, startDate: state.startDate, today: todayISO(),
+});
 
 const shortMonth = (m) => {
   const [y, mo] = m.split('-').map(Number);
@@ -81,16 +71,26 @@ function chart(actual, forecast) {
       grid, nowLine, series, xLabels));
 }
 
-function forecastCard(f, series) {
+function forecastCard(f, series, p) {
   if (f.method === 'none') {
     return h('section', { class: 'card note' },
       h('h2', {}, 'Forecast'),
       h('p', {}, series.length ? 'Add balances in another month to see where you’re heading.' : 'Add your balances to start tracking.'));
   }
   const end = f.points.at(-1);
+  const line = (label, cents, cls = '') => h('div', { class: `kv ${cls}` }, h('span', {}, label), h('strong', {}, signed(cents)));
+  // The budget math, step by step, so the forecast is easy to check.
+  const breakdown = h('div', { class: 'plan' },
+    line('Monthly income', p.income),
+    p.extra !== 0 && line('Extra income (typical)', p.extra),
+    line('Fixed bills', -p.fixed),
+    line('Spending (typical)', -p.variable),
+    line('Left each month', p.net, 'plan-net'),
+    p.toSavings > 0 && line('→ to savings (your set-aside)', p.toSavings),
+    line('→ stays in checking', p.toChecking));
   const basis = f.method === 'trend'
-    ? `Based on your last ${Math.min(series.length, 12)} months of balances.`
-    : 'Based on your budget (income minus spending, with your savings goal going to savings), until you have two months of balances.';
+    ? `Based on how your balances actually changed over your last ${Math.min(series.length, 12)} months. Your budget plan says ${signed(p.net)} a month:`
+    : `Based on your budget, using ${p.basis}. Once you’ve entered balances in ${TREND_MIN_MONTHS} different months, it switches to how they actually change.`;
   return h('section', { class: 'card forecast' },
     h('h2', {}, `Forecast · ${monthLabel(end.month)}`),
     h('div', { class: 'kv' }, h('span', {}, 'Checking'), h('strong', {}, formatCents(end.checking))),
@@ -99,13 +99,15 @@ function forecastCard(f, series) {
     h('p', { class: f.perMonth.total < 0 ? 'trend down' : 'trend up' },
       `${f.perMonth.total < 0 ? '↘' : '↗'} ${signed(f.perMonth.total)} a month`
       + ` (checking ${signed(f.perMonth.checking)}, savings ${signed(f.perMonth.savings)})`),
-    h('small', { class: 'hint' }, basis));
+    h('small', { class: 'hint' }, basis),
+    breakdown);
 }
 
 export function balancesView() {
   const series = monthlyBalances(state.balances);
   const latest = state.balances[0];
-  const f = forecastBalances(series, { months: FORECAST_MONTHS, budgetMonthly: series.length === 1 ? budgetMonthly() : null });
+  const p = plan();
+  const f = forecastBalances(series, { months: FORECAST_MONTHS, budgetMonthly: { checking: p.toChecking, savings: p.toSavings } });
 
   const prevMonth = series.length >= 2 ? series.at(-2) : null;
   const current = latest
@@ -142,7 +144,7 @@ export function balancesView() {
     topbar('Balances'),
     current,
     shown.length > 0 && chart(shown, f.points),
-    forecastCard(f, series),
+    forecastCard(f, series, p),
     state.balances.length > 0 && h('h2', { class: 'section-title' }, 'History'),
     state.balances.length > 0 && h('ul', { class: 'list card' }, history),
     h('div', { class: 'fab-group' },

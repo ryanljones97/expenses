@@ -195,6 +195,7 @@ export function prorate(cents, slice) {
  */
 export function periodSummary({
   kind = 'month', anchor, incomeCents, savingsGoalCents = 0, categories, expenses, fixed = [], incomes = [],
+  startDate = null, // "YYYY-MM-DD": monthly amounts don't count before the month tracking started
 }) {
   assertCents(incomeCents);
   assertCents(savingsGoalCents);
@@ -206,28 +207,41 @@ export function periodSummary({
   // How much of a monthly amount counts in this period. `counts(month)` says
   // whether it applies in a given month (fixed items start, stop and skip).
   const weekMonth = kind === 'week' ? slices.reduce((a, b) => (b.covered > a.covered ? b : a)).month : null;
+  // Before tracking started, monthly amounts (income, set-aside, fixed) don't count.
+  const startMonth = startDate ? monthOf(startDate) : null;
+  const live = (m) => !startDate || (m >= startMonth && (kind !== 'week' || range.end >= startDate));
   const share = (cents, counts = () => true) => (kind === 'week'
-    ? (counts(weekMonth) ? weeklyAmount(cents) : 0)
-    : slices.reduce((t, sl) => t + (counts(sl.month) ? prorate(cents, sl) : 0), 0));
-  const appliesIn = (counts) => (kind === 'week' ? counts(weekMonth) : slices.some((sl) => counts(sl.month)));
+    ? (counts(weekMonth) && live(weekMonth) ? weeklyAmount(cents) : 0)
+    : slices.reduce((t, sl) => t + (counts(sl.month) && live(sl.month) ? prorate(cents, sl) : 0), 0));
+  const appliesIn = (counts) => (kind === 'week'
+    ? counts(weekMonth) && live(weekMonth)
+    : slices.some((sl) => counts(sl.month) && live(sl.month)));
 
   // Income: the monthly amount for the period, plus extra (ad-hoc) income dated in it.
   const baseIncome = share(incomeCents);
-  const extraIncomes = incomes.filter((i) => inRange(i.date))
-    .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
+  // Income with a category is a refund/return: it lowers that category's spending instead.
+  const byNewest = (a, b) => b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
+  const extraIncomes = incomes.filter((i) => inRange(i.date) && !i.categoryId).sort(byNewest);
+  const refunds = incomes.filter((i) => inRange(i.date) && i.categoryId).sort(byNewest);
   const extraIncomeTotal = sumCents(extraIncomes);
   const income = baseIncome + extraIncomeTotal;
   const savingsGoal = share(savingsGoalCents);
 
   // Variable (one-off) expenses: one row per category, including empty ones.
   const variable = expenses.filter((e) => inRange(e.date));
-  const buckets = new Map(ordered.map((c) => [c.id, { category: c, total: 0, count: 0 }]));
-  const uncategorized = { total: 0, count: 0 };
+  const buckets = new Map(ordered.map((c) => [c.id, { category: c, total: 0, count: 0, refunded: 0 }]));
+  const uncategorized = { total: 0, count: 0, refunded: 0 };
   for (const e of variable) {
     assertCents(e.amountCents);
     const bucket = buckets.get(e.categoryId) ?? uncategorized;
     bucket.total += e.amountCents;
     bucket.count += 1;
+  }
+  for (const r of refunds) {
+    assertCents(r.amountCents);
+    const bucket = buckets.get(r.categoryId) ?? uncategorized;
+    bucket.total -= r.amountCents;
+    bucket.refunded += r.amountCents;
   }
 
   // Fixed items: their own table, grouped by category. periodCents = what counts in this period.
@@ -252,7 +266,8 @@ export function periodSummary({
   const fixedByCategory = [...groups.values()].sort((a, b) => rank(a) - rank(b));
   for (const g of fixedByCategory) g.items.sort((a, b) => b.periodCents - a.periodCents || a.name.localeCompare(b.name));
 
-  const variableTotal = sumCents(variable);
+  const refundTotal = sumCents(refunds);
+  const variableTotal = sumCents(variable) - refundTotal; // net of refunds
   const fixedTotal = fixedItems.reduce((t, f) => t + f.periodCents, 0);
   const totalSpent = variableTotal + fixedTotal;
   const spendable = income - savingsGoal;
@@ -262,10 +277,13 @@ export function periodSummary({
     ...range,
     label: periodLabel(range),
     weekly: kind === 'week', // monthly amounts shown as a weekly equivalent
+    beforeStart: !!startDate && range.end < startDate,
     income,
     baseIncome,
     extraIncomes,
     extraIncomeTotal,
+    refunds,
+    refundTotal,
     savingsGoal,
     spendable,
     byCategory: [...buckets.values()], // variable only
@@ -281,6 +299,34 @@ export function periodSummary({
     saved,
     savings: savingsStatus(savingsGoal, saved),
     status: budgetStatus(spendable, remaining),
+  };
+}
+
+/**
+ * Money kept between two dates (inclusive): monthly income minus fixed bills,
+ * counted day by day, plus extra income and refunds, minus variable spending.
+ * Negative when you spent more than came in.
+ */
+export function savedBetween({ from, to, incomeCents, fixed = [], expenses = [], incomes = [] }) {
+  if (!from || !to || to < from) return 0;
+  let total = 0;
+  for (const sl of monthSlices(from, to)) {
+    const fixedMonth = fixed.filter((f) => fixedCountsIn(f, sl.month)).reduce((t, f) => t + f.amountCents, 0);
+    total += prorate(incomeCents, sl) - prorate(fixedMonth, sl);
+  }
+  const within = (d) => d >= from && d <= to;
+  for (const i of incomes) if (within(i.date)) total += i.amountCents; // extra income and refunds
+  for (const e of expenses) if (within(e.date)) total -= e.amountCents;
+  return total;
+}
+
+/** Running savings since tracking started, and this week's change. */
+export function savingsProgress({ startDate, today = todayISO(), ...data }) {
+  if (!startDate || today < startDate) return { saved: 0, thisWeek: 0 };
+  const wk = weekStart(today);
+  return {
+    saved: savedBetween({ from: startDate, to: today, ...data }),
+    thisWeek: savedBetween({ from: wk > startDate ? wk : startDate, to: today, ...data }),
   };
 }
 

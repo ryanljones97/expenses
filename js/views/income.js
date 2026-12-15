@@ -4,14 +4,15 @@ import { state, saveIncome, deleteIncome } from '../store.js';
 import { validateIncome } from '../expenses.js';
 import { centsToInput, formatCents } from '../money.js';
 import { defaultDateIn, periodSummary, periodLabel } from '../totals.js';
-import { topbar, field, viewRange, deletableRow, shortDate } from './ui.js';
+import { topbar, field, viewRange, deletableRow, shortDate, categoryPicker } from './ui.js';
 
 /** Income for the week / month / year on the Summary tab: monthly income, each extra income, total. */
 export function incomeListView() {
   const s = periodSummary({
     kind: state.period, anchor: state.anchor, incomeCents: state.incomeCents, savingsGoalCents: state.savingsGoalCents,
-    categories: state.categories, expenses: [], fixed: [], incomes: state.incomes,
+    categories: state.categories, expenses: [], fixed: [], incomes: state.incomes, startDate: state.startDate,
   });
+  const catName = (id) => state.categories.find((c) => c.id === id)?.name ?? 'Uncategorized';
   const baseNote = { week: 'Weekly amount (monthly × 12 ÷ 52)', month: 'Every month', year: 'Monthly income × 12' }[s.kind];
   const rows = [
     h('li', {}, h('a', { class: 'row', href: '#/settings' },
@@ -31,10 +32,21 @@ export function incomeListView() {
       h('span', { class: 'grow' }, 'Total'),
       h('span', { class: 'amount' }, formatCents(s.income)))),
   ];
+  const refundRows = s.refunds.map((i) => deletableRow(
+    h('a', { class: 'row', href: `#/income/${encodeURIComponent(i.id)}` },
+      h('span', { class: 'grow' }, i.description, h('small', {}, `${shortDate(i.date)} · refund to ${catName(i.categoryId)}`)),
+      h('span', { class: 'amount income-amount' }, `−${formatCents(i.amountCents)}`)),
+    {
+      label: `Delete ${i.description}`,
+      confirm: { title: 'Delete this refund?', message: `“${i.description}” · ${formatCents(i.amountCents)}\n\nThis can’t be undone.` },
+      onDelete: async () => { await deleteIncome(i.id); toast('Refund deleted'); refresh(); },
+    }));
   return h('div', { class: 'view' },
     topbar('Income', { backTo: '#/', subtitle: periodLabel(s) }),
     h('ul', { class: 'list card' }, rows),
     !s.extraIncomes.length && h('p', { class: 'empty' }, 'No extra income in this period.'),
+    refundRows.length > 0 && h('h2', { class: 'section-title' }, 'Refunds · lower spending'),
+    refundRows.length > 0 && h('ul', { class: 'list card' }, refundRows),
     h('div', { class: 'fab-group' },
       h('a', { class: 'fab', href: '#/income/new' }, h('span', { 'aria-hidden': 'true' }, '+'), ' Add income')));
 }
@@ -56,9 +68,13 @@ export function incomeFormView(id) {
     const form = h('form', { class: 'form', novalidate: true, onSubmit: onSave },
       field('Amount ($)', amount, errors.amount),
       field('From', description, errors.description),
+      categoryPicker({
+        value: values.categoryId ?? '', error: errors.categoryId, noneLabel: 'None — extra income',
+        hint: 'Got money back for something (a return or refund)? Pick its category and it lowers that category’s spending instead of counting as income.',
+      }),
       field('Date', date, errors.date),
       field('Note', note),
-      h('p', { class: 'hint' }, 'Adds to the income for the week, month and year it’s dated in. Your regular monthly income is set in More → Settings.'),
+      h('p', { class: 'hint' }, 'Extra income adds to the week, month and year it’s dated in. Your regular monthly income is set in More → Settings.'),
       h('div', { class: 'actions sticky' },
         existing && h('button', { type: 'button', class: 'btn danger', onClick: onDelete }, 'Delete'),
         h('button', { type: 'submit', class: 'btn primary grow' }, existing ? 'Save changes' : 'Save income')));
@@ -72,10 +88,13 @@ export function incomeFormView(id) {
   async function onSave(ev) {
     ev.preventDefault();
     const values = readForm();
-    const result = validateIncome(values);
+    const result = validateIncome(values, state.categories);
     if (result.errors) return draw(values, result.errors);
     await saveIncome(result.income, existing?.id);
-    toast(`${existing ? 'Updated' : 'Added'} +${formatCents(result.income.amountCents)}`);
+    const cat = state.categories.find((c) => c.id === result.income.categoryId);
+    toast(cat
+      ? `Refund: ${cat.name} spending −${formatCents(result.income.amountCents)}`
+      : `${existing ? 'Updated' : 'Added'} +${formatCents(result.income.amountCents)}`);
     back('#/');
   }
 
@@ -94,6 +113,6 @@ export function incomeFormView(id) {
 
   draw(existing
     ? { ...existing, amount: centsToInput(existing.amountCents) }
-    : { amount: '', description: '', date: defaultDateIn(range.start, range.end), note: '' });
+    : { amount: '', description: '', date: defaultDateIn(range.start, range.end), note: '', categoryId: '' });
   return view;
 }

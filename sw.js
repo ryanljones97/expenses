@@ -4,7 +4,7 @@
 // files in the background and offer a "Reload" bar (they never swap files
 // under you mid-edit). tests/sw.test.js checks ASSETS matches the files on disk.
 
-const VERSION = 'v12';
+const VERSION = 'v13';
 const CACHE = `expenses-${VERSION}`;
 
 const ASSETS = [
@@ -29,10 +29,12 @@ const ASSETS = [
   './js/views/balances.js',
   './js/views/categories.js',
   './js/views/category.js',
+  './js/views/entries.js',
   './js/views/expense-form.js',
   './js/views/fixed.js',
   './js/views/income.js',
   './js/views/main.js',
+  './js/views/savings.js',
   './js/views/settings.js',
   './js/views/ui.js',
 ];

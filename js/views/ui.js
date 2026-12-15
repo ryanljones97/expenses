@@ -66,7 +66,7 @@ export function shortDate(iso) {
  * inline add row right below it. The <select> is named "categoryId" so the
  * surrounding form's FormData picks it up.
  */
-export function categoryPicker({ value, error }) {
+export function categoryPicker({ value, error, noneLabel = null, label = 'Category', hint = null }) {
   const NEW = '__new__';
   let current = value;
   let adding = false;
@@ -104,6 +104,7 @@ export function categoryPicker({ value, error }) {
         }
       },
     },
+    noneLabel && h('option', { value: '' }, noneLabel),
     alphabetical(state.categories).map((c) => h('option', { value: c.id }, c.name)),
     h('option', { value: NEW }, '+ New category…'));
 
@@ -117,8 +118,9 @@ export function categoryPicker({ value, error }) {
 
     // (replaceChildren would print "undefined"/"false", so drop empty parts)
     wrap.replaceChildren(...[
-      h('label', { for: 'f-category' }, 'Category'),
+      h('label', { for: 'f-category' }, label),
       select,
+      hint && h('small', { class: 'hint' }, hint),
       error && h('small', { class: 'error', role: 'alert' }, error),
       adding && h('div', { class: 'inline-add' },
         h('div', { class: 'inline-add-row' },
@@ -177,7 +179,12 @@ export function periodNav() {
   }
 
   return h('header', { class: 'topbar month-nav' },
-    h('button', { class: 'icon-btn', 'aria-label': `Previous ${kind}`, onClick: () => go(shiftPeriod(kind, state.anchor, -1)) }, '‹'),
+    h('button', {
+      class: 'icon-btn', 'aria-label': `Previous ${kind}`,
+      // Nothing to see before tracking started.
+      disabled: !!state.startDate && range.start <= state.startDate,
+      onClick: () => go(shiftPeriod(kind, state.anchor, -1)),
+    }, '‹'),
     title,
     h('button', { class: 'icon-btn', 'aria-label': `Next ${kind}`, onClick: () => go(shiftPeriod(kind, state.anchor, 1)) }, '›'),
     !isCurrentPeriod(kind, state.anchor) && h('button', { class: 'chip', onClick: () => go(todayISO()) }, `This ${kind}`));
