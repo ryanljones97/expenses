@@ -184,6 +184,9 @@ export function settingsView() {
   return h('div', { class: 'view' },
     topbar('More'),
     moreTabs('settings'),
+    h('a', { class: 'card row', href: '#/transactions' },
+      h('span', { class: 'grow' }, 'Transactions', h('small', {}, 'Edit every entry and see the math, week by week')),
+      h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
     payForm(),
     moneyForm({
       label: 'Monthly set-aside ($)',

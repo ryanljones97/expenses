@@ -512,3 +512,34 @@ p.hint { margin-top: -4px; }
 
 .pay-toggle { margin: 0; }
 .neg-amount .amount { color: var(--over); }
+
+/* ---------- transactions table ---------- */
+.tx-week { overflow: hidden; }
+.tx-week > summary { display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 10px 16px; cursor: pointer; list-style: none; font-weight: 650; }
+.tx-week > summary::-webkit-details-marker { display: none; }
+.tx-week > summary::before { content: '▸'; color: var(--muted); width: 12px; flex: none; }
+.tx-week[open] > summary::before { content: '▾'; }
+.tx-week > summary .grow { display: flex; flex-direction: column; }
+.tx-week > summary small { color: var(--muted); font-size: 13px; font-weight: 400; }
+.tx-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.tx-table th { text-align: left; font-size: 13px; font-weight: 600; color: var(--muted); padding: 8px 6px; background: var(--bg); }
+.tx-table td { padding: 8px 6px; border-top: 1px solid var(--border); vertical-align: middle; overflow-wrap: anywhere; }
+.tx-table tr > :first-child { padding-left: 16px; }
+.tx-table tr > :last-child { padding-right: 16px; }
+.tx-table small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+.tx-table .tx-date { width: 68px; white-space: nowrap; color: var(--muted); font-size: 14px; }
+.tx-table .tx-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tx-tap { cursor: pointer; }
+.tx-tap:active, .tx-tap:hover { background: var(--bg); }
+.tx-name { display: block; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; }
+.tx-in .tx-amount { color: var(--ok); }
+.tx-math { background: var(--bg); font-weight: 650; }
+.tx-result td { font-size: 17px; font-weight: 750; }
+.tx-table .tx-editing td, .tx-add { padding: 16px; }
+.tx-form .btn { padding: 0 14px; }
+.tx-form .date-pair > * { min-width: 0; }
+.tx-note { padding: 10px 16px; margin: 0; }
+.tx-add { border-top: 1px solid var(--border); }
+.tx-add-btn { width: 100%; min-height: 52px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--accent); font-weight: 650; cursor: pointer; }
+.tx-heading { display: flex; align-items: center; gap: 8px; margin: 16px 0 8px; }
+.tx-heading .section-title { margin: 0 4px; }

@@ -233,6 +233,26 @@ export async function saveIncome(fields, id) {
   await load();
 }
 
+/**
+ * Save from the Transactions table. kind: 'expenses' | 'incomes'. `old` ({ kind, id })
+ * is the entry being edited; if its kind changed it moves over in one transaction.
+ */
+export async function saveTransaction(kind, fields, old) {
+  if (!old || old.kind === kind) return kind === 'expenses' ? saveExpense(fields, old?.id) : saveIncome(fields, old?.id);
+  const existing = state[old.kind].find((x) => x.id === old.id);
+  if (!existing) throw new Error('That entry no longer exists.');
+  await db.write({ [old.kind]: { del: [old.id] }, [kind]: { put: [{ ...existing, ...fields, updatedAt: new Date().toISOString() }] } });
+  await load();
+}
+
+/** Change parts of a recurring bill (amount, first month) and nothing else. */
+export async function updateFixed(id, changes) {
+  const item = state.fixed.find((f) => f.id === id);
+  if (!item) throw new Error('That bill no longer exists.');
+  await db.write({ fixed: { put: [{ ...item, ...changes }] } });
+  await load();
+}
+
 export async function deleteIncome(id) {
   await db.write({ incomes: { del: [id] } });
   await load();

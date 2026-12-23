@@ -15,6 +15,7 @@ A phone-first app for simple monthly expense tracking. It installs to your home 
 | **Income** (tap the Income line on Summary) | Regular pay plus each extra income for the period, with ✕ to delete. |
 | **Balances** | Enter your checking and savings balances whenever you like. Shows the latest totals, change since last month, a chart by month, a 6-month **forecast**, and the full history. |
 | **More → Categories** | Add, rename, reorder or delete. Renaming keeps every expense attached. Deleting a category that's in use asks where to move its expenses. |
+| **More → Settings → Transactions** | Every entry in an editable table, grouped by week, with the math: paycheck share, variable income, bills, spending, leftover, and savings so far. Tap a row to change its type, amount, date, item or category, or delete it. Paycheck, set-aside and bills (amount and first month) can be edited here too. It's the same data as Summary, so changes show in both. Entries that aren't counted (before tracking started, or after this week) are listed at the bottom. |
 | **More → Settings** | Your pay (**every 2 weeks** or monthly), monthly set-aside, savings goal, the **Tracking since** date, backup and export, and **Delete entries**: pick a date range (and which kinds: expenses, income & refunds, balances), then delete line items one at a time with ✕ or all that match. Fixed expenses, categories and settings are never touched. |
 | **More → Fixed expenses** | Subscriptions, rent, bills: counted automatically every month. |
 

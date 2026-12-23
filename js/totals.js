@@ -336,14 +336,23 @@ export function savingsProgress({ startDate, today = todayISO(), ...data }) {
   if (!startDate || today < startDate) return { saved: 0, thisWeek: 0, weeks: 0, finished: [], current: null };
   const summary = (anchor) => periodSummary({ kind: 'week', anchor, startDate, ...data });
   const current = weekStart(today);
+  let saved = 0; // running total, week after week
   const week = (w) => {
     const s = summary(w);
-    return { start: w, label: s.label, income: s.income, spent: s.totalSpent, leftover: s.saved };
+    saved += s.saved;
+    return { start: w, label: s.label, income: s.income, spent: s.totalSpent, leftover: s.saved, savedAfter: saved, summary: s };
   };
   const finished = [];
   for (let w = weekStart(startDate); w < current; w = addDays(w, 7)) finished.push(week(w));
   const now = week(current);
   return { saved: finished.reduce((t, w) => t + w.leftover, 0), thisWeek: now.leftover, weeks: finished.length, finished, current: now };
+}
+
+/** Entries no week counts: dated before tracking started, or after the current week. */
+export function uncountedEntries({ startDate, today = todayISO(), expenses = [], incomes = [] }) {
+  const end = addDays(weekStart(today), 6);
+  const pick = (test) => ({ expenses: expenses.filter(test), incomes: incomes.filter(test) });
+  return { before: pick((x) => !!startDate && x.date < startDate), later: pick((x) => x.date > end && !(startDate && x.date < startDate)) };
 }
 
 /** One calendar month ("YYYY-MM"). Kept for callers and tests that think in months. */

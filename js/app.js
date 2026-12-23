@@ -11,6 +11,7 @@ import { incomeFormView, incomeListView } from './views/income.js';
 import { balancesView, balanceFormView } from './views/balances.js';
 import { savingsGoalFormView } from './views/savings.js';
 import { entriesView } from './views/entries.js';
+import { transactionsView } from './views/transactions.js';
 
 const routes = [
   [/^#\/?$/, () => mainView()],
@@ -25,6 +26,7 @@ const routes = [
   [/^#\/income\/([^/?]+)$/, (m) => incomeFormView(decodeURIComponent(m[1]))],
   [/^#\/savings-goal$/, () => savingsGoalFormView()],
   [/^#\/entries$/, () => entriesView()],
+  [/^#\/transactions$/, () => transactionsView()],
   [/^#\/balances$/, () => balancesView()],
   [/^#\/balances\/new$/, () => balanceFormView(null)],
   [/^#\/balances\/([^/?]+)$/, (m) => balanceFormView(decodeURIComponent(m[1]))],
@@ -45,7 +47,7 @@ function render() {
   root.replaceChildren(view ?? mainView());
 
   // highlight the tab for the current section
-  const section = ['#/settings', '#/fixed', '#/categories', '#/entries'].some((p) => hash.startsWith(p)) ? 'more'
+  const section = ['#/settings', '#/fixed', '#/categories', '#/entries', '#/transactions'].some((p) => hash.startsWith(p)) ? 'more'
     : hash.startsWith('#/balances') ? 'balances'
     : 'home';
   for (const a of document.querySelectorAll('.tabbar a')) {

@@ -7,7 +7,7 @@ import {
 } from '../js/totals.js';
 import { defaultCategories } from '../js/categories.js';
 import { validateIncome } from '../js/expenses.js';
-import { savingsProgress, paycheckToMonthly } from '../js/totals.js';
+import { savingsProgress, paycheckToMonthly, uncountedEntries } from '../js/totals.js';
 
 const cats = defaultCategories();
 const exp = (date, amountCents, categoryId = 'cat-groceries') => ({ id: `${date}-${amountCents}`, date, amountCents, categoryId });
@@ -238,4 +238,28 @@ test('weekly leftover = paycheck share + extra income - fixed - spending, and th
   const first = p.finished[0]; // Nov 29 - Dec 5: 1350 pay + 250 extra - 600 mortgage - 320 spent
   assert.deepEqual([first.income, first.spent, first.leftover], [160000, 92000, 68000]);
   assert.equal(p.saved, p.finished.reduce((t, w) => t + w.income - w.spent, 0));
+});
+
+test('transactions table: each week\'s rows add up to its leftover, and running savings to the bar', () => {
+  const p = savingsProgress({ startDate: '2026-11-29', today: '2026-12-23', ...saveData, paycheckCents: 270000 });
+  const sum = (list, f = (x) => x.amountCents) => list.reduce((t, x) => t + f(x), 0);
+  let running = 0;
+  for (const w of [...p.finished, p.current]) {
+    const s = w.summary;
+    const rows = s.baseIncome + sum(s.extraIncomes) - sum(s.fixedItems, (f) => f.periodCents) - sum(s.variableItems) + sum(s.refunds);
+    assert.equal(rows, w.leftover);
+    running += rows;
+    assert.equal(w.savedAfter, running);
+  }
+  assert.equal(p.finished.at(-1).savedAfter, p.saved);
+});
+
+test('uncountedEntries: every entry is in exactly one week or listed as uncounted', () => {
+  const data = { ...saveData, startDate: '2026-11-29', today: '2026-12-23', expenses: [...saveData.expenses, exp('2026-12-26', 100), exp('2026-12-27', 200)] };
+  const { before, later } = uncountedEntries(data);
+  assert.deepEqual(before.expenses.map((e) => e.date), ['2026-11-28']);
+  assert.deepEqual(later.expenses.map((e) => e.date), ['2026-12-27']);
+  const p = savingsProgress(data);
+  const counted = [...p.finished, p.current].reduce((t, w) => t + w.summary.variableItems.length, 0);
+  assert.equal(counted + 2, data.expenses.length);
 });
