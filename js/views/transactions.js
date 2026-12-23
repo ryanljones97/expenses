@@ -41,7 +41,7 @@ export function transactionsView() {
 
   function entryRow(kind, item, week) {
     const type = typeOf(kind, item);
-    const sub = type === 'expense' ? catName(item.categoryId) : type === 'refund' ? `Refund · ${catName(item.categoryId)}` : TYPES.income;
+    const sub = type === 'expense' ? catName(item.categoryId) : type === 'refund' ? `Refund · ${catName(item.categoryId)}` : 'Variable income · straight to savings';
     return row({
       key: `${week}:${kind}:${item.id}`, date: day(item.date), title: item.description, sub,
       amount: type === 'expense' ? minus(item.amountCents) : signed(item.amountCents),
@@ -178,14 +178,15 @@ export function transactionsView() {
       s.partialStart && h('p', { class: 'hint tx-note' }, `Tracking started ${shortDate(state.startDate)}, so pay and bills only count from that day.`),
       table(`Transactions for ${w.label}`,
         row({ key: `${key}:pay`, title: state.paycheckCents != null ? 'Paycheck' : 'Regular income', sub: paySub(), amount: signed(s.baseIncome), cls: 'tx-in', editor: payForm }),
-        [...s.extraIncomes].sort(byDate).map((i) => entryRow('incomes', i, key)),
-        mathRow('Total income', formatCents(w.income)),
         s.fixedItems.map((f) => billRow(f, key, minus(f.periodCents), `${formatCents(f.amountCents)} a month · ${partsText(f.parts)}`)),
         [...s.variableItems.map((e) => ({ ...e, kind: 'expenses' })), ...s.refunds.map((r) => ({ ...r, kind: 'incomes' }))]
           .sort(byDate).map(({ kind, ...item }) => entryRow(kind, item, key)),
         mathRow('Total spent', minus(w.spent)),
-        mathRow('Leftover', signed(w.leftover), 'tx-math tx-result', 'Total income − total spent'),
-        s.savingsGoal > 0 && mathRow('Left to spend', formatCents(s.remaining), 'tx-math', `Leftover − ${formatCents(s.savingsGoal)} set-aside`),
+        s.savingsGoal > 0 && mathRow('Set-aside', minus(s.savingsGoal), 'tx-math', 'Goes to savings'),
+        mathRow('Left to spend', formatCents(s.remaining), 'tx-math tx-result', `${state.paycheckCents != null ? 'Paycheck' : 'Regular income'} − spent${s.savingsGoal > 0 ? ' − set-aside' : ''}`),
+        s.savingsGoal > 0 && mathRow('Set-aside', signed(s.savingsGoal), 'tx-in', 'Straight to savings'),
+        [...s.extraIncomes].sort(byDate).map((i) => entryRow('incomes', i, key)),
+        mathRow('Added to savings', signed(w.leftover), 'tx-math tx-result', 'Left to spend + everything straight to savings'),
         mathRow('Savings so far', formatCents(w.savedAfter), 'tx-math', isCurrent ? 'All weeks, the same as the savings bar' : 'All weeks up to this one')),
       editing === addKey
         ? h('div', { class: 'tx-add' }, entryForm({ date: isCurrent && today < s.end ? today : (from > s.end ? s.end : s.end < today ? s.end : from) }))

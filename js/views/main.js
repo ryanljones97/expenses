@@ -33,10 +33,10 @@ function spendingBar(s) {
   const bar = h('div', { class: 'stack', role: 'img', 'aria-label': label });
   if (scale <= 0) return bar;
 
-  if (s.savingsGoal > 0 && s.spendable >= 0) {
-    const zone = h('span', { class: 'stack-savings', title: `Savings goal ${formatCents(s.savingsGoal)}` });
+  if (s.toSavings > 0 && s.spendable >= 0) {
+    const zone = h('span', { class: 'stack-savings', title: `Straight to savings ${formatCents(s.toSavings)}` });
     zone.style.left = pct(s.spendable, scale);
-    zone.style.width = pct(s.savingsGoal, scale);
+    zone.style.width = pct(s.toSavings, scale);
     bar.append(zone);
   }
 
@@ -79,16 +79,16 @@ function savingsSection(s) {
       h('span', { class: 'grow' }, 'Set a monthly set-aside', h('small', {}, 'Put a fixed amount aside before you budget')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
   }
-  const goal = formatCents(s.savingsGoal);
+  const goal = formatCents(s.toSavings); // set-aside + variable income
   const text = {
     met: [`On track to save ${goal}`, `${formatCents(s.remaining)} left to spend before you touch it`],
-    partial: [`Saving ${formatCents(s.saved)} of ${goal}`, `Dipped into savings by ${formatCents(s.savingsGoal - s.saved)}`],
+    partial: [`Saving ${formatCents(s.saved)} of ${goal}`, `Dipped into savings by ${formatCents(s.toSavings - s.saved)}`],
     missed: [`Nothing saved this ${periodWord()}`, s.saved < 0 ? `Spent ${formatCents(-s.saved)} more than income` : 'All income is spent'],
   }[s.savings];
   const { cls, icon } = SAVINGS[s.savings];
 
   const meter = h('div', { class: 'meter', role: 'img', 'aria-label': `${formatCents(Math.max(0, s.saved))} of ${goal} saved` }, h('span'));
-  meter.firstChild.style.width = pct(Math.min(Math.max(s.saved, 0), s.savingsGoal), s.savingsGoal);
+  meter.firstChild.style.width = pct(Math.min(Math.max(s.saved, 0), s.toSavings), s.toSavings);
 
   return h('a', { class: `card savings status-${cls}`, href: '#/settings' },
     h('div', { class: 'savings-head' },
@@ -179,27 +179,32 @@ export function mainView() {
   // In the week tracking started, say on each line that only part of it counts.
   const short = () => s.weekly && s.partialStart && h('small', {}, `${s.days} of 7 days`);
   const money = (cents) => formatCents(cents).replace('-', '−');
-  const formula = `(${money(s.baseIncome)} income + ${money(s.extraIncomeTotal)} variable income${hasGoal ? ` − ${money(s.savingsGoal)} set aside` : ''})`
-    + ` − (${money(s.fixedTotal)} fixed + ${money(s.variableTotal)} variable) = ${money(s.remaining)}`;
+  const formula = `${money(s.baseIncome)} income${hasGoal ? ` − ${money(s.savingsGoal)} set aside` : ''}`
+    + ` − ${money(s.fixedTotal)} fixed − ${money(s.variableTotal)} variable = ${money(s.remaining)}`;
 
   const summary = h('section', { class: `card summary status-${s.status}` },
     h('a', { class: 'kv link', href: '#/income' }, h('span', {}, 'Income', short()), h('strong', {}, formatCents(s.baseIncome))),
-    ...variableIncomeRows(s),
     hasGoal && h('a', { class: 'kv link', href: '#/settings' }, h('span', {}, 'Set aside', short()), h('strong', {}, `−${formatCents(s.savingsGoal)}`)),
     h('div', { class: 'kv' }, h('span', {}, 'Fixed expenses', short()), h('strong', {}, less(s.fixedTotal))),
     h('div', { class: 'kv' }, h('span', {}, 'Variable expenses'), h('strong', {}, less(s.variableTotal))),
     spendingBar(s),
-    (hasGoal || s.fixedTotal > 0) && h('p', { class: 'stack-key' },
+    (s.toSavings > 0 || s.fixedTotal > 0) && h('p', { class: 'stack-key' },
       s.fixedTotal > 0 && h('span', { class: 'key-item' }, h('span', { class: 'key-fixed', 'aria-hidden': 'true' }), 'Fixed'),
       s.fixedTotal > 0 && h('span', { class: 'key-item' }, h('span', { class: 'key-variable', 'aria-hidden': 'true' }), 'Variable'),
-      hasGoal && h('span', { class: 'key-item' }, h('span', { class: 'key-hatch', 'aria-hidden': 'true' }), 'Savings')),
+      s.toSavings > 0 && h('span', { class: 'key-item' }, h('span', { class: 'key-hatch', 'aria-hidden': 'true' }), 'Savings')),
     h('div', { class: 'remaining' },
       h('div', {},
-        h('span', { class: 'label' }, hasGoal ? 'Left to spend' : 'Remaining'),
+        h('span', { class: 'label' }, 'Left to spend'),
         h('span', { class: 'badge' }, STATUS_TEXT[s.status])),
       h('strong', { class: 'big' }, formatCents(s.remaining))),
     s.status === 'over' && h('p', { class: 'over-banner', role: 'alert' }, `Over budget by ${formatCents(-s.remaining)}`),
     !s.beforeStart && h('p', { class: 'prorate-note formula' }, formula),
+    h('div', { class: 'to-savings' },
+      h('h3', {}, 'Goes to savings'),
+      hasGoal && h('div', { class: 'kv' }, h('span', {}, 'Set aside'), h('strong', { class: 'income-amount' }, `+${formatCents(s.savingsGoal)}`)),
+      ...variableIncomeRows(s),
+      h('div', { class: 'kv' }, h('span', {}, s.remaining < 0 ? 'Overspent' : 'Left to spend'), h('strong', {}, `${s.remaining < 0 ? '−' : '+'}${formatCents(Math.abs(s.remaining))}`)),
+      h('a', { class: 'kv link total-kv', href: '#/savings-goal' }, h('span', {}, `Added to savings this ${periodWord()}`), h('strong', {}, `${s.saved < 0 ? '−' : '+'}${formatCents(Math.abs(s.saved))}`))),
     s.weekly && h('p', { class: 'prorate-note' }, `Income is ${state.paycheckCents != null ? 'half a paycheck' : 'monthly × 12 ÷ 52'}, the same every week. Fixed expenses and the set-aside are split by days: when a week crosses two months, each month covers its own days.`),
     s.partialStart && h('p', { class: 'prorate-note' }, `You started tracking on ${shortDate(state.startDate)}, so this ${periodWord()} only counts from that day${s.weekly ? `: ${s.days} of 7 days of income, set-aside and bills` : ''}.`),
     s.beforeStart && h('p', { class: 'prorate-note' }, `This is before you started tracking (${shortDate(state.startDate)}), so your pay, set-aside and bills aren’t counted.`),
@@ -229,7 +234,7 @@ export function mainView() {
     periodToggle(),
     periodNav(),
     summary,
-    h('h2', { class: 'section-title' }, `This ${periodWord()}’s set-aside`),
+    h('h2', { class: 'section-title' }, `This ${periodWord()}’s savings`),
     savingsSection(s),
     ...(s.fixedItems.length || s.fixedSkipped.length
       ? collapsible('fixed', fixedTitle, s.fixedTotal, () => fixedSection(s))

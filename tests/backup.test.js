@@ -194,7 +194,7 @@ test('entries CSV includes regular pay for every week, and no bills from before 
 test('weekly CSV shows the same calculation as the app', () => {
   const lines = buildWeeklyCsv(pay(), '2026-12-09').trim().split('\r\n').slice(1);
   assert.deepEqual(lines, [
-    '2026-11-29,2026-12-05,1200.00,0.00,1200.00,212.00,0.00,212.00,988.00,70.67,917.33,988.00,Finished',
-    '2026-12-06,2026-12-12,1200.00,50.00,1250.00,210.00,90.00,300.00,950.00,70.00,880.00,1938.00,This week so far',
+    '2026-11-29,2026-12-05,1200.00,70.67,212.00,0.00,212.00,917.33,0.00,988.00,988.00,Finished',
+    '2026-12-06,2026-12-12,1200.00,70.00,210.00,90.00,300.00,830.00,50.00,950.00,1938.00,This week so far',
   ]);
 });

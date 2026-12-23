@@ -102,10 +102,15 @@ test('monthly income gives the same amount every week, across months too', () =>
   assert.deepEqual(['2026-11-10', '2026-12-01', '2026-12-09', '2027-02-10'].map(at), [120000, 120000, 120000, 120000]);
 });
 
-test('left to spend = (income + variable income - set-aside) - (variable + fixed)', () => {
+test('left to spend = regular income - set-aside - fixed - variable; extra income only raises savings', () => {
   const s = periodSummary({ ...saveData, kind: 'week', anchor: '2026-12-01', startDate: '2026-12-01' });
   assert.equal(s.days, 5);
-  assert.equal(s.remaining, (s.baseIncome + s.extraIncomeTotal - s.savingsGoal) - (s.variableTotal + s.fixedTotal));
+  assert.ok(s.extraIncomeTotal > 0);
+  assert.equal(s.remaining, s.baseIncome - s.savingsGoal - s.fixedTotal - s.variableTotal);
+  assert.equal(s.saved, s.remaining + s.savingsGoal + s.extraIncomeTotal);
+  const without = periodSummary({ ...saveData, incomes: [], kind: 'week', anchor: '2026-12-01', startDate: '2026-12-01' });
+  assert.equal(s.remaining, without.remaining);
+  assert.equal(s.saved, without.saved + s.extraIncomeTotal);
 });
 
 test('a week across two months honours each month\'s start, stop and skips', () => {
@@ -150,10 +155,11 @@ test('skipping a fixed expense for one month removes only that month', () => {
   assert.deepEqual(before.fixedSkipped, []);
 });
 
-test('extra income adds to the month and its left-to-spend', () => {
+test('extra income adds to the month but not to left-to-spend', () => {
   const s = monthSummary({ ...base, incomes: [inc('2026-11-30', 25050), inc('2026-12-01', 99)], expenses: [exp('2026-11-02', 300000)], month: '2026-11' });
   assert.equal(s.income, 335050);
-  assert.equal(s.remaining, 35050);
+  assert.equal(s.remaining, 10000);
+  assert.equal(s.saved, 35050);
   assert.deepEqual(s.extraIncomes.map((i) => i.date), ['2026-11-30']);
 });
 
@@ -191,7 +197,7 @@ test('income with a category is a refund: it lowers that category, not adds to i
   assert.equal(s.refundTotal, 2500);
   assert.equal(s.extraIncomeTotal, 10000); // the refund is not income
   assert.equal(s.income, 310000 + 10000);
-  assert.equal(s.remaining, 320000 - 14500);
+  assert.equal(s.remaining, 310000 - 14500); // the refund helps; extra income doesn't
   assert.equal(validateIncome({ amount: '25', description: 'Return', date: '2026-12-04', categoryId: 'nope' }, cats).errors.categoryId, 'Pick a category');
   assert.equal(validateIncome({ amount: '25', description: 'Return', date: '2026-12-04', categoryId: 'cat-dining' }, cats).income.categoryId, 'cat-dining');
 });
@@ -228,13 +234,13 @@ const saveData = {
 };
 const weekView = (anchor, startDate) => periodSummary({ ...saveData, kind: 'week', anchor, startDate });
 
-test('savings bar = every week\'s Left to spend + set-aside, this week included, to the cent', () => {
+test('savings bar = every week\'s Left to spend + set-aside + extra income, this week included, to the cent', () => {
   const startDate = '2026-11-29';
   const p = savingsProgress({ startDate, today: '2026-12-23', ...saveData });
   const weeks = ['2026-11-29', '2026-12-06', '2026-12-13', '2026-12-23'].map((w) => weekView(w, startDate));
   assert.equal(p.weeks, 3); // finished ones
-  assert.equal(p.saved, weeks.reduce((t, s) => t + s.remaining + s.savingsGoal, 0));
-  assert.equal(p.thisWeek, weeks[3].remaining + weeks[3].savingsGoal);
+  assert.equal(p.saved, weeks.reduce((t, s) => t + s.remaining + s.savingsGoal + s.extraIncomeTotal, 0));
+  assert.equal(p.thisWeek, weeks[3].remaining + weeks[3].savingsGoal + weeks[3].extraIncomeTotal);
   // Nothing jumps when the week ends; Sunday just starts the next week.
   const sunday = savingsProgress({ startDate, today: '2026-12-27', ...saveData });
   assert.equal(sunday.saved - sunday.thisWeek, p.saved);

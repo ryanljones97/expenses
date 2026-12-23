@@ -547,3 +547,7 @@ p.hint { margin-top: -4px; }
 .kv small { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
 .row small.wrap { white-space: normal; }
 .formula { font-variant-numeric: tabular-nums; }
+
+.to-savings { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.to-savings h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+.to-savings .kv { min-height: 42px; }

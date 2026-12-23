@@ -77,7 +77,7 @@ export function incomeFormView(id) {
       }),
       field('Date', date, errors.date),
       field('Note', note),
-      h('p', { class: 'hint' }, 'Extra income adds to the week, month and year it’s dated in. Your regular pay is set in More → Settings.'),
+      h('p', { class: 'hint' }, 'Extra income goes straight to savings; it doesn’t raise “left to spend”. Your regular pay is set in More → Settings.'),
       h('div', { class: 'actions sticky' },
         existing && h('button', { type: 'button', class: 'btn danger', onClick: onDelete }, 'Delete'),
         h('button', { type: 'submit', class: 'btn primary grow' }, existing ? 'Save changes' : 'Save income')));

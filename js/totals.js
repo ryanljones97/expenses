@@ -204,9 +204,10 @@ export function weeklyToMonthly(cents) {
  *   weekly pieces of a month add up to exactly the monthly amount.
  *
  *   income    = regular pay (for the period) + extra income in the period
- *   spendable = income - savings goal (for the period)
+ *   toSavings = set-aside + extra income (goes straight to savings)
+ *   spendable = regular pay - set-aside (extra income is never spendable)
  *   remaining = spendable - spent       (what's left to spend; drives the colour)
- *   saved     = income - spent          (what you actually keep)
+ *   saved     = remaining + toSavings   (= income - spent: what you actually keep)
  */
 export function periodSummary({
   kind = 'month', anchor, incomeCents, savingsGoalCents = 0, categories, expenses, fixed = [], incomes = [],
@@ -292,7 +293,8 @@ export function periodSummary({
   const variableTotal = sumCents(variable) - refundTotal; // net of refunds
   const fixedTotal = fixedItems.reduce((t, f) => t + f.periodCents, 0);
   const totalSpent = variableTotal + fixedTotal;
-  const spendable = income - savingsGoal;
+  const toSavings = savingsGoal + extraIncomeTotal;
+  const spendable = baseIncome - savingsGoal;
   const remaining = spendable - totalSpent;
   const saved = income - totalSpent;
   return {
@@ -309,6 +311,7 @@ export function periodSummary({
     refunds,
     refundTotal,
     savingsGoal,
+    toSavings,
     spendable,
     byCategory: [...buckets.values()], // variable only
     uncategorized,
@@ -321,7 +324,7 @@ export function periodSummary({
     totalSpent, // variable + fixed
     remaining,
     saved,
-    savings: savingsStatus(savingsGoal, saved),
+    savings: savingsGoal > 0 ? savingsStatus(toSavings, saved) : 'none',
     status: budgetStatus(spendable, remaining),
   };
 }

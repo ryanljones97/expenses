@@ -86,8 +86,8 @@ test('monthly plan uses full months since tracking started, not this month so fa
   assert.equal(plan.extra, 10000); // 200.00 over 2 months
   assert.equal(plan.fixed, 260000);
   assert.equal(plan.net, 590000 + 10000 - 260000 - 95000); // 2,450.00
-  assert.equal(plan.toSavings, 50000);
-  assert.equal(plan.toChecking, plan.net - 50000);
+  assert.equal(plan.toSavings, 60000); // set-aside + all extra income
+  assert.equal(plan.toChecking, plan.net - 60000);
 });
 
 test('monthly plan with no full month yet: projects this month once a week has passed', () => {

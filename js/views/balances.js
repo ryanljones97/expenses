@@ -86,7 +86,7 @@ function forecastCard(f, series, p) {
     line('Fixed bills', -p.fixed),
     line('Spending (typical)', -p.variable),
     line('Left each month', p.net, 'plan-net'),
-    p.toSavings > 0 && line('→ to savings (your set-aside)', p.toSavings),
+    p.toSavings > 0 && line('→ to savings (set-aside + extra income)', p.toSavings),
     line('→ stays in checking', p.toChecking));
   const basis = f.method === 'trend'
     ? `Based on how your balances actually changed over your last ${Math.min(series.length, 12)} months. Your budget plan says ${signed(p.net)} a month:`

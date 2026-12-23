@@ -95,7 +95,7 @@ export function forecastBalances(series, { months = FORECAST_MONTHS, budgetMonth
 /**
  * What a typical month looks like on paper, for the forecast:
  *   net = monthly income + extra income − fixed bills − variable spending (net of refunds)
- * then the monthly set-aside goes to savings (up to what's left) and the rest to checking.
+ * then the monthly set-aside and extra income go to savings (up to what's left) and the rest to checking.
  *
  * Extra income and spending are averaged over the last (up to 6) FULL months
  * since tracking started. With no full month yet, this month so far is used,
@@ -131,6 +131,6 @@ export function monthlyPlan({ incomeCents, savingsGoalCents = 0, fixed = [], exp
     basis = day >= 7 ? 'your spending so far this month, projected to a full month' : 'your spending so far this month (early in the month, so this will firm up)';
   }
   const net = incomeCents + extra - fixedNow - variable;
-  const toSavings = Math.min(savingsGoalCents, Math.max(net, 0));
+  const toSavings = Math.min(savingsGoalCents + extra, Math.max(net, 0)); // extra income goes straight to savings
   return { income: incomeCents, extra, fixed: fixedNow, variable, net, toSavings, toChecking: net - toSavings, basis, months: recent.length };
 }

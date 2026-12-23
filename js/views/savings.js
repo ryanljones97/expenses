@@ -69,7 +69,7 @@ export function savingsGoalFormView() {
       field('Savings goal ($)', input, error, 'The total you’re working toward. Leave blank or 0 to just track what you’ve kept.'),
       h('div', { class: 'card note' },
         h('h2', {}, `So far: ${formatCents(saved)}`),
-        h('p', {}, `What’s left over in each week since you started tracking${state.startDate ? ` (${shortDate(state.startDate)})` : ''}, added up. A week’s leftover is all income (including variable income) minus all spending, so the week’s set-aside is part of it. If you overspend a week, the total goes down.`),
+        h('p', {}, `What’s left over in each week since you started tracking${state.startDate ? ` (${shortDate(state.startDate)})` : ''}, added up. Each week adds its set-aside, all variable income, and whatever is left to spend. If you overspend a week, the total goes down.`),
         h('p', {}, 'Weeks run Sunday to Saturday. This week is included, with its full week of pay, bills and set-aside, and changes as soon as you add, edit or delete anything.'),
         h('p', {}, 'Change the start date in More → Settings.')),
       h('div', { class: 'actions' },

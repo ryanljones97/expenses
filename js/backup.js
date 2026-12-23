@@ -218,12 +218,12 @@ export function buildCsv(data, throughMonth = currentMonth(), today = todayISO()
 /** One row per week with the full calculation, the same numbers the app shows. */
 export function buildWeeklyCsv(data, today = todayISO()) {
   const p = savingsProgress({ ...data, today });
-  const header = ['Week starts', 'Week ends', 'Regular income', 'Variable income', 'Total income', 'Fixed expenses', 'Variable expenses (after refunds)',
-    'Total expenses', 'Leftover (income - expenses)', 'Set-aside', 'Left to spend', 'Savings so far', 'Status'];
+  const header = ['Week starts', 'Week ends', 'Regular income', 'Set-aside', 'Fixed expenses', 'Variable expenses (after refunds)', 'Total expenses',
+    'Left to spend (regular income - set-aside - expenses)', 'Variable income (straight to savings)', 'Added to savings (left to spend + set-aside + variable income)', 'Savings so far', 'Status'];
   const lines = [header.join(',')];
   for (const w of [...p.finished, p.current].filter(Boolean)) {
     const s = w.summary;
-    const money = [s.baseIncome, s.extraIncomeTotal, s.income, s.fixedTotal, s.variableTotal, s.totalSpent, s.saved, s.savingsGoal, s.remaining, w.savedAfter];
+    const money = [s.baseIncome, s.savingsGoal, s.fixedTotal, s.variableTotal, s.totalSpent, s.remaining, s.extraIncomeTotal, s.saved, w.savedAfter];
     lines.push([s.start, s.end, ...money.map(centsToInput), w === p.current ? 'This week so far' : 'Finished'].join(','));
   }
   return '\ufeff' + lines.join('\r\n') + '\r\n';

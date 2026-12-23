@@ -195,7 +195,7 @@ export function settingsView() {
     payForm(),
     moneyForm({
       label: 'Monthly set-aside ($)',
-      hint: 'Put aside every month before you budget. Weeks take their share by days; a week across two months takes some from each. Your “left to spend” is income minus this. Leave blank or 0 for none.',
+      hint: 'Put aside every month before you budget. Weeks take their share by days; a week across two months takes some from each. It goes straight to savings and comes out of “left to spend”. Leave blank or 0 for none.',
       button: 'Save set-aside',
       initialCents: state.savingsGoalCents,
       save: setSetAside,
