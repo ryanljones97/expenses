@@ -335,12 +335,11 @@ export function countedFrom(range, startDate) {
 }
 
 /**
- * Running savings = every FINISHED week's leftover since tracking started,
- * added up. A week's leftover is its Week view "Left to spend" + set-aside
+ * Running savings = every week's leftover since tracking started, added up,
+ * including the current week so far, so any entry shows right away. A week's leftover is its Week view "Left to spend" + set-aside
  * (income - spending), from the same periodSummary, so the two always agree.
  * An overspent week is negative and pulls the total down.
- * `thisWeek` is the current week's leftover so far; it joins `saved` once the
- * week (Sunday-Saturday) is over.
+ * `thisWeek` is the current week's part of `saved`.
  */
 export function savingsProgress({ startDate, today = todayISO(), ...data }) {
   if (!startDate || today < startDate) return { saved: 0, thisWeek: 0, weeks: 0, finished: [], current: null };
@@ -355,7 +354,7 @@ export function savingsProgress({ startDate, today = todayISO(), ...data }) {
   const finished = [];
   for (let w = weekStart(startDate); w < current; w = addDays(w, 7)) finished.push(week(w));
   const now = week(current);
-  return { saved: finished.reduce((t, w) => t + w.leftover, 0), thisWeek: now.leftover, weeks: finished.length, finished, current: now };
+  return { saved: now.savedAfter, thisWeek: now.leftover, weeks: finished.length, finished, current: now };
 }
 
 /** Entries no week counts: dated before tracking started, or after the current week. */

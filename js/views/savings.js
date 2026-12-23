@@ -1,6 +1,6 @@
 // Savings goal bar (top of Summary) and the form to set the goal.
-// The bar adds up what was left over in each finished week since tracking
-// started. An overspent week pulls it back down.
+// The bar adds up what's left over in each week since tracking started, the
+// current week included, so every entry moves it right away. An overspent week pulls it back down.
 import { h, back, toast } from '../dom.js';
 import { state, setSavingsTarget } from '../store.js';
 import { savingsProgress } from '../totals.js';
@@ -17,7 +17,7 @@ const progress = () => savingsProgress({
 export function savingsBar() {
   const { saved, thisWeek } = progress();
   const week = () => h('p', { class: 'sb-sub' },
-    h('span', { class: thisWeek < 0 ? 'neg' : 'pos' }, `${signed(thisWeek)} so far this week`), ' · added Sunday');
+    h('span', { class: thisWeek < 0 ? 'neg' : 'pos' }, `${signed(thisWeek)} this week`), ' · included');
   const target = state.savingsTargetCents;
   const since = state.startDate ? `since ${shortDate(state.startDate).replace(/^\w+, /, '')}` : '';
 
@@ -47,13 +47,13 @@ export function savingsGoalFormView() {
   const { saved, finished, current } = progress();
   const weekRow = (w, now) => h('li', {}, h('div', { class: 'row' },
     h('span', { class: 'grow' }, w.label, h('small', {}, `Income ${formatCents(w.income)} − spent ${formatCents(w.spent)}`)),
-    h('span', { class: `amount-stack ${w.leftover < 0 ? 'neg-amount' : ''}` }, h('span', { class: 'amount' }, signed(w.leftover)), now && h('small', {}, 'added Sunday'))));
+    h('span', { class: `amount-stack ${w.leftover < 0 ? 'neg-amount' : ''}` }, h('span', { class: 'amount' }, signed(w.leftover)), now && h('small', {}, 'so far'))));
   const weekList = () => [
     h('h2', { class: 'section-title' }, 'Week by week'),
     h('ul', { class: 'list card' },
       current && weekRow(current, true),
       [...finished].reverse().map((w) => weekRow(w)),
-      h('li', {}, h('div', { class: 'row total-row' }, h('span', { class: 'grow' }, 'Saved from finished weeks'), h('span', { class: 'amount' }, formatCents(saved))))),
+      h('li', {}, h('div', { class: 'row total-row' }, h('span', { class: 'grow' }, 'Total saved'), h('span', { class: 'amount' }, formatCents(saved))))),
   ];
 
   function draw(value, error) {
@@ -69,8 +69,8 @@ export function savingsGoalFormView() {
       field('Savings goal ($)', input, error, 'The total you’re working toward. Leave blank or 0 to just track what you’ve kept.'),
       h('div', { class: 'card note' },
         h('h2', {}, `So far: ${formatCents(saved)}`),
-        h('p', {}, `What was left over in each finished week since you started tracking${state.startDate ? ` (${shortDate(state.startDate)})` : ''}, added up. A week’s leftover is all income (including variable income) minus all spending, so the week’s set-aside is part of it. If you overspend a week, the total goes down.`),
-        h('p', {}, 'Weeks run Sunday to Saturday. The current week is added once it’s over.'),
+        h('p', {}, `What’s left over in each week since you started tracking${state.startDate ? ` (${shortDate(state.startDate)})` : ''}, added up. A week’s leftover is all income (including variable income) minus all spending, so the week’s set-aside is part of it. If you overspend a week, the total goes down.`),
+        h('p', {}, 'Weeks run Sunday to Saturday. This week is included, with its full week of pay, bills and set-aside, and changes as soon as you add, edit or delete anything.'),
         h('p', {}, 'Change the start date in More → Settings.')),
       h('div', { class: 'actions' },
         h('button', { type: 'submit', class: 'btn primary grow' }, 'Save goal')));

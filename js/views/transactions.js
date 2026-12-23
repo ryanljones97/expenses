@@ -186,7 +186,7 @@ export function transactionsView() {
         mathRow('Total spent', minus(w.spent)),
         mathRow('Leftover', signed(w.leftover), 'tx-math tx-result', 'Total income − total spent'),
         s.savingsGoal > 0 && mathRow('Left to spend', formatCents(s.remaining), 'tx-math', `Leftover − ${formatCents(s.savingsGoal)} set-aside`),
-        mathRow(isCurrent ? 'Savings after this week' : 'Savings so far', formatCents(w.savedAfter), 'tx-math', isCurrent ? 'If nothing else changes. Added Sunday' : 'All weeks up to this one')),
+        mathRow('Savings so far', formatCents(w.savedAfter), 'tx-math', isCurrent ? 'All weeks, the same as the savings bar' : 'All weeks up to this one')),
       editing === addKey
         ? h('div', { class: 'tx-add' }, entryForm({ date: isCurrent && today < s.end ? today : (from > s.end ? s.end : s.end < today ? s.end : from) }))
         : h('button', { type: 'button', class: 'tx-add-btn', onClick: () => edit(addKey) }, '+ Add to this week'));
@@ -220,8 +220,8 @@ export function transactionsView() {
     const parts = [
       topbar('Transactions', { backTo: '#/settings', subtitle: 'Tap any row to edit it' }),
       h('section', { class: 'card summary' },
-        h('div', { class: 'kv' }, h('span', {}, 'Saved from finished weeks'), h('strong', {}, formatCents(p.saved))),
-        h('div', { class: 'kv' }, h('span', {}, 'This week so far'), h('strong', {}, signed(p.thisWeek))),
+        h('div', { class: 'kv' }, h('span', {}, 'Total saved'), h('strong', {}, formatCents(p.saved))),
+        h('div', { class: 'kv' }, h('span', {}, 'This week’s part'), h('strong', {}, signed(p.thisWeek))),
         h('p', { class: 'hint' }, 'The same data as Summary. Change it in either place and both update.')),
       h('h2', { class: 'section-title' }, 'Used in every week'),
       h('div', { class: 'card tx-week' }, table('Used in every week',

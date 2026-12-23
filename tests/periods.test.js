@@ -228,17 +228,27 @@ const saveData = {
 };
 const weekView = (anchor, startDate) => periodSummary({ ...saveData, kind: 'week', anchor, startDate });
 
-test('savings bar = every finished week\'s Left to spend + set-aside, to the cent', () => {
+test('savings bar = every week\'s Left to spend + set-aside, this week included, to the cent', () => {
   const startDate = '2026-11-29';
   const p = savingsProgress({ startDate, today: '2026-12-23', ...saveData });
-  const done = ['2026-11-29', '2026-12-06', '2026-12-13'].map((w) => weekView(w, startDate));
-  assert.equal(p.weeks, 3);
-  assert.equal(p.saved, done.reduce((t, s) => t + s.remaining + s.savingsGoal, 0));
-  const now = weekView('2026-12-23', startDate);
-  assert.equal(p.thisWeek, now.remaining + now.savingsGoal); // shown separately, not in the total
-  // Saturday is still "this week"; on Sunday it joins the total.
-  assert.equal(savingsProgress({ startDate, today: '2026-12-26', ...saveData }).saved, p.saved);
-  assert.equal(savingsProgress({ startDate, today: '2026-12-27', ...saveData }).saved, p.saved + p.thisWeek);
+  const weeks = ['2026-11-29', '2026-12-06', '2026-12-13', '2026-12-23'].map((w) => weekView(w, startDate));
+  assert.equal(p.weeks, 3); // finished ones
+  assert.equal(p.saved, weeks.reduce((t, s) => t + s.remaining + s.savingsGoal, 0));
+  assert.equal(p.thisWeek, weeks[3].remaining + weeks[3].savingsGoal);
+  // Nothing jumps when the week ends; Sunday just starts the next week.
+  const sunday = savingsProgress({ startDate, today: '2026-12-27', ...saveData });
+  assert.equal(sunday.saved - sunday.thisWeek, p.saved);
+});
+
+test('anything added this week moves the savings bar right away', () => {
+  const at = (more = {}) => savingsProgress({ startDate: '2026-11-29', today: '2026-12-23', ...saveData, ...more }).saved;
+  const now = at();
+  assert.equal(at({ expenses: [...saveData.expenses, exp('2026-12-23', 4000)] }), now - 4000);
+  assert.equal(at({ incomes: [...saveData.incomes, inc('2026-12-23', 7500)] }), now + 7500);
+  assert.equal(at({ incomes: [...saveData.incomes, { ...inc('2026-12-22', 1200), categoryId: 'cat-groceries' }] }), now + 1200);
+  assert.equal(at({ savingsGoalCents: 60000 }), now); // still your money: only moves from left to spend
+  const bill = { id: 'n', name: 'New', amountCents: 3100, categoryId: 'cat-utilities', startMonth: '2026-12' };
+  assert.equal(at({ fixed: [...saveData.fixed, bill] }), now - 2600); // Dec 1-26
 });
 
 test('an overspent week lowers the savings total', () => {
@@ -271,7 +281,7 @@ test('weekly leftover = paycheck share + extra income - fixed - spending, and th
   const p = savingsProgress({ startDate: '2026-11-29', today: '2026-12-23', ...saveData, paycheckCents: 270000, incomeCents: paycheckToMonthly(270000) });
   const first = p.finished[0]; // Nov 29 - Dec 5: 1350 pay + 250 extra - 592.68 mortgage - 320 spent
   assert.deepEqual([first.income, first.spent, first.leftover], [160000, 91268, 68732]);
-  assert.equal(p.saved, p.finished.reduce((t, w) => t + w.income - w.spent, 0));
+  assert.equal(p.saved, [...p.finished, p.current].reduce((t, w) => t + w.income - w.spent, 0));
 });
 
 test('transactions table: each week\'s rows add up to its leftover, and running savings to the bar', () => {
@@ -285,7 +295,7 @@ test('transactions table: each week\'s rows add up to its leftover, and running 
     running += rows;
     assert.equal(w.savedAfter, running);
   }
-  assert.equal(p.finished.at(-1).savedAfter, p.saved);
+  assert.equal(p.current.savedAfter, p.saved);
 });
 
 test('uncountedEntries: every entry is in exactly one week or listed as uncounted', () => {
