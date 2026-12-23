@@ -174,7 +174,7 @@ export function paycheckToMonthly(paycheckCents) {
   return Math.round((paycheckCents * 26) / 12);
 }
 
-/** A monthly amount as an average week: × 12 months ÷ 52 weeks. (Converts old monthly set-asides.) */
+/** A monthly amount as an average week: × 12 months ÷ 52 weeks. Same every week. */
 export function weeklyAmount(cents) {
   return Math.round((cents * 12) / 52);
 }
@@ -197,12 +197,11 @@ export function weeklyToMonthly(cents) {
  * Everything the main screen needs for one week, month or year.
  *
  * - Dated items (variable expenses, extra income) count where they're dated.
- * - Monthly amounts (fixed expenses, monthly income) are split by days: a week
+ * - Regular pay is the same every week: half a paycheck, or monthly × 12 ÷ 52.
+ * - Fixed expenses and the set-aside are monthly, split by days: a week
  *   gets 7/31 of a December bill, and a week across two months takes each
  *   month's days from that month's bill (if it counts in that month). So the
  *   weekly pieces of a month add up to exactly the monthly amount.
- * - The set-aside is a weekly amount: a full week takes all of it, a month its
- *   days ÷ 7.
  *
  *   income    = regular pay (for the period) + extra income in the period
  *   spendable = income - savings goal (for the period)
@@ -212,7 +211,6 @@ export function weeklyToMonthly(cents) {
 export function periodSummary({
   kind = 'month', anchor, incomeCents, savingsGoalCents = 0, categories, expenses, fixed = [], incomes = [],
   paycheckCents = null, // paid every 2 weeks: this much per paycheck (incomeCents is then its monthly average)
-  setAsideWeeklyCents = null, // put aside each week (savingsGoalCents is then its monthly average)
   startDate = null, // "YYYY-MM-DD": monthly amounts don't count before the month tracking started
 }) {
   assertCents(incomeCents);
@@ -240,6 +238,7 @@ export function periodSummary({
   let baseIncome;
   if (biweekly && kind === 'week') baseIncome = beforeStart ? 0 : Math.round((paycheckCents * liveDays) / 14);
   else if (biweekly && kind === 'year' && !beforeStart && !partialStart) baseIncome = paycheckCents * 26;
+  else if (kind === 'week') baseIncome = Math.round((weeklyAmount(incomeCents) * liveDays) / 7); // same every week
   else baseIncome = share(incomeCents);
   // Income with a category is a refund/return: it lowers that category's spending instead.
   const byNewest = (a, b) => b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
@@ -247,7 +246,7 @@ export function periodSummary({
   const refunds = incomes.filter((i) => inRange(i.date) && i.categoryId).sort(byNewest);
   const extraIncomeTotal = sumCents(extraIncomes);
   const income = baseIncome + extraIncomeTotal;
-  const savingsGoal = setAsideWeeklyCents != null ? Math.round((setAsideWeeklyCents * liveDays) / 7) : share(savingsGoalCents);
+  const savingsGoal = share(savingsGoalCents);
 
   // Variable (one-off) expenses: one row per category, including empty ones.
   const variable = expenses.filter((e) => inRange(e.date));

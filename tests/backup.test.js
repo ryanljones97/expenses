@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildBackup, parseBackup, buildCsv, csvCell, entriesBetween } from '../js/backup.js';
+import { buildBackup, parseBackup, buildCsv, buildWeeklyCsv, csvCell, entriesBetween } from '../js/backup.js';
 import { defaultCategories } from '../js/categories.js';
 import { defaultDateFor } from '../js/totals.js';
 
@@ -175,7 +175,26 @@ test('v4 backup keeps biweekly pay; older files import as monthly', () => {
   assert.throws(() => parseBackup(json(bad)), /paycheck/);
 });
 
-test('v5 backup keeps the weekly set-aside; older files leave it to be converted', () => {
-  assert.equal(parseBackup(json(buildBackup({ ...sample(), setAsideWeeklyCents: 11538 }))).setAsideWeeklyCents, 11538);
-  assert.equal(parseBackup(json(buildBackup(sample()))).setAsideWeeklyCents, null);
+const pay = () => ({
+  categories: defaultCategories(), incomeCents: 520000, savingsGoalCents: 31000, startDate: '2026-11-29',
+  fixed: [{ id: 'f', name: 'Rent', amountCents: 93000, categoryId: 'cat-other', startMonth: '2026-01' }],
+  expenses: [{ id: 'e', amountCents: 10000, description: 'Food', date: '2026-12-08', categoryId: 'cat-groceries' }],
+  incomes: [{ id: 'i', amountCents: 5000, description: 'Bonus', date: '2026-12-09' }, { id: 'r', amountCents: 1000, description: 'Return', date: '2026-12-10', categoryId: 'cat-groceries' }],
+});
+
+test('entries CSV includes regular pay for every week, and no bills from before tracking started', () => {
+  const lines = buildCsv(pay(), '2026-12', '2026-12-09').split('\r\n');
+  assert.deepEqual(lines.filter((l) => l.includes('Regular income')), [
+    '2026-11-29,2026-11,Regular pay for the week,,1200.00,Regular income,',
+    '2026-12-06,2026-12,Regular pay for the week,,1200.00,Regular income,',
+  ]);
+  assert.equal(lines.filter((l) => l.includes('Rent')).length, 2);
+});
+
+test('weekly CSV shows the same calculation as the app', () => {
+  const lines = buildWeeklyCsv(pay(), '2026-12-09').trim().split('\r\n').slice(1);
+  assert.deepEqual(lines, [
+    '2026-11-29,2026-12-05,1200.00,0.00,1200.00,212.00,0.00,212.00,988.00,70.67,917.33,988.00,Finished',
+    '2026-12-06,2026-12-12,1200.00,50.00,1250.00,210.00,90.00,300.00,950.00,70.00,880.00,1938.00,This week so far',
+  ]);
 });

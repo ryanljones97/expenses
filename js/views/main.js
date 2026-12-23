@@ -76,7 +76,7 @@ function fixedSection(s) {
 function savingsSection(s) {
   if (s.savings === 'none') {
     return h('a', { class: 'card row savings-empty', href: '#/settings' },
-      h('span', { class: 'grow' }, 'Set a weekly set-aside', h('small', {}, 'Put a fixed amount aside before you budget')),
+      h('span', { class: 'grow' }, 'Set a monthly set-aside', h('small', {}, 'Put a fixed amount aside before you budget')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
   }
   const goal = formatCents(s.savingsGoal);
@@ -167,7 +167,7 @@ export function mainView() {
     kind: state.period,
     anchor: state.anchor,
     incomeCents: state.incomeCents, paycheckCents: state.paycheckCents,
-    savingsGoalCents: state.savingsGoalCents, setAsideWeeklyCents: state.setAsideWeeklyCents,
+    savingsGoalCents: state.savingsGoalCents,
     categories: state.categories,
     expenses: state.expenses,
     fixed: state.fixed,
@@ -200,7 +200,7 @@ export function mainView() {
       h('strong', { class: 'big' }, formatCents(s.remaining))),
     s.status === 'over' && h('p', { class: 'over-banner', role: 'alert' }, `Over budget by ${formatCents(-s.remaining)}`),
     !s.beforeStart && h('p', { class: 'prorate-note formula' }, formula),
-    s.weekly && h('p', { class: 'prorate-note' }, `${state.paycheckCents != null ? 'Income is half a paycheck. Fixed bills are' : 'Income and fixed bills are'} this week’s days out of the month. When a week crosses two months, each month pays for its own days.`),
+    s.weekly && h('p', { class: 'prorate-note' }, `Income is ${state.paycheckCents != null ? 'half a paycheck' : 'monthly × 12 ÷ 52'}, the same every week. Fixed expenses and the set-aside are split by days: when a week crosses two months, each month covers its own days.`),
     s.partialStart && h('p', { class: 'prorate-note' }, `You started tracking on ${shortDate(state.startDate)}, so this ${periodWord()} only counts from that day${s.weekly ? `: ${s.days} of 7 days of income, set-aside and bills` : ''}.`),
     s.beforeStart && h('p', { class: 'prorate-note' }, `This is before you started tracking (${shortDate(state.startDate)}), so your pay, set-aside and bills aren’t counted.`),
     state.incomeCents === 0 && h('a', { class: 'hint-link', href: '#/settings' }, 'Set your paycheck →'));

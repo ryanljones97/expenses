@@ -47,18 +47,18 @@ test('monthly amounts: whole months exact, part months by days', () => {
   assert.equal(prorate(310000, { covered: 7, dim: 31 }), 70000);
 });
 
-test('week view: monthly amounts by days, weekly set-aside in full; dated items exact', () => {
+test('week view: steady weekly income; bills and set-aside by days; dated items exact', () => {
   const s = periodSummary({
     ...base, kind: 'week', anchor: '2026-12-09', // Dec 6-12
-    setAsideWeeklyCents: 12000,
+    savingsGoalCents: 31000,
     expenses: [exp('2026-12-06', 1000), exp('2026-12-12', 500), exp('2026-12-13', 9999)],
     incomes: [inc('2026-12-08', 20000), inc('2026-12-20', 50000)],
     fixed: [{ id: 'mortgage', name: 'Mortgage', amountCents: 260000, categoryId: 'cat-utilities', startMonth: '2026-01' }],
   });
-  assert.equal(s.baseIncome, 70000); // 310000 * 7 / 31
-  assert.equal(s.savingsGoal, 12000);
+  assert.equal(s.baseIncome, 71538); // 310000 * 12 / 52
+  assert.equal(s.savingsGoal, 7000); // 31000 * 7 / 31
   assert.equal(s.extraIncomeTotal, 20000);
-  assert.equal(s.income, 90000);
+  assert.equal(s.income, 91538);
   assert.equal(s.variableTotal, 1500); // Dec 13 is next week
   assert.equal(s.fixedTotal, 58710); // 260000 * 7 / 31, running total rounding
   assert.equal(s.fixedItems.length, 1);
@@ -89,16 +89,21 @@ test('the weekly pieces of a month add up to exactly the monthly bill', () => {
   }
 });
 
-test('weekly set-aside: full weeks take all of it, a start week its days, a month days / 7', () => {
-  const at = (more) => periodSummary({ ...base, setAsideWeeklyCents: 11538, kind: 'week', anchor: '2026-12-01', ...more }).savingsGoal;
-  assert.equal(at({}), 11538); // Nov 29 - Dec 5, across two months
-  assert.equal(at({ anchor: '2026-12-09' }), 11538);
-  assert.equal(at({ startDate: '2026-12-01' }), Math.round(11538 * 5 / 7));
-  assert.equal(at({ kind: 'month' }), Math.round(11538 * 31 / 7));
+test('monthly set-aside: split by days, and its weeks add up to the month', () => {
+  const at = (anchor, kind = 'week') => periodSummary({ ...base, savingsGoalCents: 50000, kind, anchor }).savingsGoal;
+  assert.equal(at('2026-12-01'), 3333 + 8065); // Nov 29-30 (2/30) + Dec 1-5 (5/31)
+  assert.equal(at('2026-12-09', 'month'), 50000);
+  const jan1to2 = 3226; // 50000 * 2 / 31, the January end of the last week
+  assert.equal(8065 + at('2026-12-06') + at('2026-12-13') + at('2026-12-20') + at('2026-12-27') - jan1to2, 50000);
+});
+
+test('monthly income gives the same amount every week, across months too', () => {
+  const at = (anchor) => periodSummary({ ...base, incomeCents: 520000, kind: 'week', anchor }).baseIncome;
+  assert.deepEqual(['2026-11-10', '2026-12-01', '2026-12-09', '2027-02-10'].map(at), [120000, 120000, 120000, 120000]);
 });
 
 test('left to spend = (income + variable income - set-aside) - (variable + fixed)', () => {
-  const s = periodSummary({ ...saveData, setAsideWeeklyCents: 11538, kind: 'week', anchor: '2026-12-01', startDate: '2026-12-01' });
+  const s = periodSummary({ ...saveData, kind: 'week', anchor: '2026-12-01', startDate: '2026-12-01' });
   assert.equal(s.days, 5);
   assert.equal(s.remaining, (s.baseIncome + s.extraIncomeTotal - s.savingsGoal) - (s.variableTotal + s.fixedTotal));
 });
@@ -244,7 +249,7 @@ test('an overspent week lowers the savings total', () => {
 test('starting mid-week counts only the days from the start date, across a year end too', () => {
   const s = weekView('2026-12-02', '2026-12-03'); // Thu Dec 3 - Sat Dec 5: 3 of 7 days
   assert.equal(s.partialStart, true);
-  assert.equal(s.baseIncome, Math.round(590000 * 5 / 31) - Math.round(590000 * 2 / 31)); // Dec 3-5 of a 31-day month
+  assert.equal(s.baseIncome, Math.round(Math.round(590000 * 12 / 52) * 3 / 7));
   assert.equal(s.variableTotal, 20000); // Nov 30 is before the start
   assert.ok(weekView('2027-01-01', '2027-01-01').baseIncome > 0); // week mostly in December
   assert.deepEqual(savingsProgress({ startDate: '2026-12-11', today: '2026-12-10', ...saveData }), { saved: 0, thisWeek: 0, weeks: 0, finished: [], current: null });

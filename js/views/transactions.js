@@ -56,7 +56,7 @@ export function transactionsView() {
 
   const paySub = () => (state.paycheckCents != null
     ? `Half of ${formatCents(state.paycheckCents)} every 2 weeks`
-    : `${formatCents(state.incomeCents)} a month, by days`);
+    : `${formatCents(state.incomeCents)} a month × 12 ÷ 52`);
 
   const mathRow = (title, amount, cls = 'tx-math', sub) => row({ title, sub, amount, cls });
   const table = (label, ...rows) => h('table', { class: 'tx-table', 'aria-label': label },
@@ -161,7 +161,7 @@ export function transactionsView() {
   const payForm = () => (state.paycheckCents != null
     ? amountForm({ label: 'Paycheck, every 2 weeks ($)', hint: 'Used for every week, past weeks too.', cents: state.paycheckCents, save: setPaycheck })
     : amountForm({ label: 'Monthly income ($)', hint: 'Used for every week, past weeks too. To enter a biweekly paycheck instead, go to Settings.', cents: state.incomeCents, save: setIncome }));
-  const asideForm = () => amountForm({ label: 'Weekly set-aside ($)', hint: 'It stays in your savings; it only lowers “left to spend”.', cents: state.setAsideWeeklyCents, save: setSetAside });
+  const asideForm = () => amountForm({ label: 'Monthly set-aside ($)', hint: 'Split by days across the weeks of each month. It stays in your savings; it only lowers “left to spend”.', cents: state.savingsGoalCents, save: setSetAside });
 
   // --- sections -----------------------------------------------------------
 
@@ -206,7 +206,7 @@ export function transactionsView() {
 
   function draw() {
     const data = {
-      startDate: state.startDate, incomeCents: state.incomeCents, paycheckCents: state.paycheckCents, savingsGoalCents: state.savingsGoalCents, setAsideWeeklyCents: state.setAsideWeeklyCents,
+      startDate: state.startDate, incomeCents: state.incomeCents, paycheckCents: state.paycheckCents, savingsGoalCents: state.savingsGoalCents,
       categories: state.categories, fixed: state.fixed, expenses: state.expenses, incomes: state.incomes,
     };
     const p = savingsProgress(data);
@@ -226,7 +226,7 @@ export function transactionsView() {
       h('h2', { class: 'section-title' }, 'Used in every week'),
       h('div', { class: 'card tx-week' }, table('Used in every week',
         row({ key: 'all:pay', title: state.paycheckCents != null ? 'Paycheck' : 'Regular income', sub: state.paycheckCents != null ? 'Every 2 weeks' : 'Monthly', amount: formatCents(state.paycheckCents ?? state.incomeCents), editor: payForm }),
-        row({ key: 'all:aside', title: 'Set-aside', sub: 'Every week', amount: formatCents(state.setAsideWeeklyCents), editor: asideForm }),
+        row({ key: 'all:aside', title: 'Set-aside', sub: 'Monthly', amount: formatCents(state.savingsGoalCents), editor: asideForm }),
         bills)),
       h('div', { class: 'tx-heading' },
         h('h2', { class: 'section-title' }, 'Week by week'),

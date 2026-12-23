@@ -2,8 +2,8 @@
 import { h, toast, refresh, confirmDialog, alertDialog } from '../dom.js';
 import { state, setIncome, setPaycheck, setSetAside, snapshot, markBackedUp, replaceAll, setStartDate, setSavingsTarget } from '../store.js';
 import { parseCents, centsToInput, formatCents } from '../money.js';
-import { buildBackup, parseBackup, buildCsv } from '../backup.js';
-import { todayISO, paycheckToMonthly, weeklyToMonthly } from '../totals.js';
+import { buildBackup, parseBackup, buildCsv, buildWeeklyCsv } from '../backup.js';
+import { todayISO, paycheckToMonthly } from '../totals.js';
 import { shortDate } from './ui.js';
 import { topbar, field, moreTabs } from './ui.js';
 
@@ -71,6 +71,10 @@ async function exportCsv() {
   if (await saveFile(`expenses-${todayISO()}.csv`, 'text/csv', buildCsv(snapshot()))) toast('Spreadsheet exported');
 }
 
+async function exportWeekly() {
+  if (await saveFile(`expenses-weekly-${todayISO()}.csv`, 'text/csv', buildWeeklyCsv(snapshot()))) toast('Weekly summary exported');
+}
+
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 async function importFile(file) {
@@ -113,8 +117,9 @@ function backupSection() {
     h('div', { class: 'stack-buttons' },
       h('button', { type: 'button', class: 'btn primary', onClick: exportJson }, 'Export backup (.json)'),
       h('button', { type: 'button', class: 'btn', onClick: () => fileInput.click() }, 'Import backup…'),
-      h('button', { type: 'button', class: 'btn', onClick: exportCsv }, 'Export spreadsheet (.csv)')),
-    h('small', { class: 'hint' }, 'Import replaces everything on this device. The CSV is for spreadsheets and can’t be imported.'),
+      h('button', { type: 'button', class: 'btn', onClick: exportWeekly }, 'Export weekly summary (.csv)'),
+      h('button', { type: 'button', class: 'btn', onClick: exportCsv }, 'Export every entry (.csv)')),
+    h('small', { class: 'hint' }, 'Import replaces everything on this device. The CSV files are for spreadsheets and can’t be imported.'),
     fileInput);
 }
 
@@ -170,10 +175,10 @@ function startDateForm() {
       } catch (err) {
         return draw(err.message);
       }
-      toast(`Tracking since ${shortDate(input.value)}`);
+      toast(`Tracking since ${shortDate(state.startDate)}`);
       draw();
     } },
-      field('Tracking since', input, error, 'The day you started using the app. Earlier weeks and months don’t count your pay or bills, and your savings bar counts from this day.'),
+      field('Tracking since', input, error, 'The week you started using the app. It moves to that week’s Sunday so the first week counts in full. Earlier weeks and months don’t count your pay or bills, and your savings bar counts from this day.'),
       h('button', { type: 'submit', class: 'btn primary' }, 'Save date')));
   }
   draw();
@@ -189,12 +194,12 @@ export function settingsView() {
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
     payForm(),
     moneyForm({
-      label: 'Weekly set-aside ($)',
-      hint: 'Put aside every week before you budget. Your “left to spend” is income minus this. Leave blank or 0 for none.',
+      label: 'Monthly set-aside ($)',
+      hint: 'Put aside every month before you budget. Weeks take their share by days; a week across two months takes some from each. Your “left to spend” is income minus this. Leave blank or 0 for none.',
       button: 'Save set-aside',
-      initialCents: state.setAsideWeeklyCents,
+      initialCents: state.savingsGoalCents,
       save: setSetAside,
-      done: (c) => (c ? `Set-aside: ${formatCents(c)} a week, about ${formatCents(weeklyToMonthly(c))} a month` : 'Set-aside removed'),
+      done: (c) => (c ? `Set-aside: ${formatCents(c)} a month` : 'Set-aside removed'),
     }),
     moneyForm({
       label: 'Savings goal ($)',

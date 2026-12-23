@@ -1,11 +1,11 @@
 // Backup (JSON) and spreadsheet export (CSV). Pure functions: no DOM, no IndexedDB.
 import { centsToInput } from './money.js';
-import { isISODate, monthOf, shiftMonth, currentMonth } from './totals.js';
+import { isISODate, monthOf, shiftMonth, currentMonth, savingsProgress, todayISO } from './totals.js';
 import { assignColorSlots, cleanName, COLOR_SLOTS } from './categories.js';
 
 export const BACKUP_APP = 'expense-tracker';
 // v2 adds extra income, balances and skipped months; v3 adds the tracking start
-// date, the savings goal and refund categories; v4 adds biweekly pay; v5 the weekly set-aside.
+// date, the savings goal and refund categories; v4 adds biweekly pay; v5 is the same as v4.
 // Older files still import.
 export const BACKUP_VERSION = 5;
 
@@ -18,7 +18,6 @@ export function buildBackup(data, now = new Date()) {
     currency: 'USD',
     settings: {
       incomeCents: data.incomeCents, paycheckCents: data.paycheckCents ?? null, savingsGoalCents: data.savingsGoalCents,
-      setAsideWeeklyCents: data.setAsideWeeklyCents ?? null,
       startDate: data.startDate ?? null, savingsTargetCents: data.savingsTargetCents ?? 0,
     },
     categories: data.categories,
@@ -73,8 +72,6 @@ export function parseBackup(text) {
   if (savingsGoalCents > incomeCents) fail('Savings goal is more than income.');
   const paycheckCents = s.paycheckCents ?? null;
   if (paycheckCents != null && (!isCents(paycheckCents) || paycheckCents < 0)) fail('The paycheck must be whole cents (0 or more).');
-  const setAsideWeeklyCents = s.setAsideWeeklyCents ?? null;
-  if (setAsideWeeklyCents != null && (!isCents(setAsideWeeklyCents) || setAsideWeeklyCents < 0)) fail('The set-aside must be whole cents (0 or more).');
   const startDate = s.startDate ?? null;
   if (startDate != null && !isISODate(startDate)) fail('The tracking start date must be YYYY-MM-DD.');
   const savingsTargetCents = s.savingsTargetCents ?? 0;
@@ -162,7 +159,7 @@ export function parseBackup(text) {
   });
 
   return {
-    incomeCents, paycheckCents, savingsGoalCents, setAsideWeeklyCents, startDate, savingsTargetCents,
+    incomeCents, paycheckCents, savingsGoalCents, startDate, savingsTargetCents,
     categories, expenses, fixed, incomes, balances, exportedAt: optStr(raw.exportedAt),
   };
 }
@@ -177,11 +174,12 @@ export function csvCell(value) {
 }
 
 /**
- * One row per expense, one per extra income, plus one row per month each fixed
- * item counted in (up to `throughMonth`, default this month; skipped months
- * left out). Sorted by date.
+ * One row per expense, one per extra income, one per month each fixed item
+ * counted in (up to `throughMonth`, default this month; skipped months left
+ * out), and one per week of regular pay since tracking started. Sorted by date.
  */
-export function buildCsv({ categories, expenses, fixed, incomes = [] }, throughMonth = currentMonth()) {
+export function buildCsv(data, throughMonth = currentMonth(), today = todayISO()) {
+  const { categories, expenses, fixed, incomes = [], startDate } = data;
   const catName = new Map(categories.map((c) => [c.id, c.name]));
   const rows = expenses.map((e) => ({
     date: e.date, description: e.description, categoryId: e.categoryId, amountCents: e.amountCents, note: e.note ?? '', type: 'Expense',
@@ -191,9 +189,16 @@ export function buildCsv({ categories, expenses, fixed, incomes = [] }, throughM
   }
   for (const f of fixed) {
     const last = f.endMonth && f.endMonth < throughMonth ? f.endMonth : throughMonth;
-    for (let m = f.startMonth; m <= last; m = shiftMonth(m, 1)) {
+    const first = startDate && monthOf(startDate) > f.startMonth ? monthOf(startDate) : f.startMonth;
+    for (let m = first; m <= last; m = shiftMonth(m, 1)) {
       if ((f.skips ?? []).includes(m)) continue;
       rows.push({ date: `${m}-01`, description: f.name, categoryId: f.categoryId, amountCents: f.amountCents, note: '', type: 'Fixed monthly' });
+    }
+  }
+  if (startDate) {
+    const p = savingsProgress({ ...data, incomes, today });
+    for (const w of [...p.finished, p.current].filter((x) => x?.summary.baseIncome)) {
+      rows.push({ date: w.start, description: 'Regular pay for the week', categoryId: null, amountCents: w.summary.baseIncome, note: '', type: 'Regular income' });
     }
   }
   rows.sort((a, b) => a.date.localeCompare(b.date) || a.description.localeCompare(b.description));
@@ -202,12 +207,26 @@ export function buildCsv({ categories, expenses, fixed, incomes = [] }, throughM
   const lines = [header.join(',')];
   for (const r of rows) {
     lines.push([
-      r.date, monthOf(r.date), r.description, r.type === 'Income' ? '' : catName.get(r.categoryId) ?? 'Uncategorized',
+      r.date, monthOf(r.date), r.description, r.type === 'Income' || r.type === 'Regular income' ? '' : catName.get(r.categoryId) ?? 'Uncategorized',
       centsToInput(r.amountCents), r.type, r.note,
     ].map(csvCell).join(','));
   }
   // CRLF + BOM so Excel opens it as UTF-8 with proper rows.
   return '﻿' + lines.join('\r\n') + '\r\n';
+}
+
+/** One row per week with the full calculation, the same numbers the app shows. */
+export function buildWeeklyCsv(data, today = todayISO()) {
+  const p = savingsProgress({ ...data, today });
+  const header = ['Week starts', 'Week ends', 'Regular income', 'Variable income', 'Total income', 'Fixed expenses', 'Variable expenses (after refunds)',
+    'Total expenses', 'Leftover (income - expenses)', 'Set-aside', 'Left to spend', 'Savings so far', 'Status'];
+  const lines = [header.join(',')];
+  for (const w of [...p.finished, p.current].filter(Boolean)) {
+    const s = w.summary;
+    const money = [s.baseIncome, s.extraIncomeTotal, s.income, s.fixedTotal, s.variableTotal, s.totalSpent, s.saved, s.savingsGoal, s.remaining, w.savedAfter];
+    lines.push([s.start, s.end, ...money.map(centsToInput), w === p.current ? 'This week so far' : 'Finished'].join(','));
+  }
+  return '\ufeff' + lines.join('\r\n') + '\r\n';
 }
 
 // --- deleting entries ---------------------------------------------------------
