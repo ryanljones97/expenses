@@ -174,3 +174,8 @@ test('v4 backup keeps biweekly pay; older files import as monthly', () => {
   const bad = buildBackup(sample()); bad.settings.paycheckCents = 1.5;
   assert.throws(() => parseBackup(json(bad)), /paycheck/);
 });
+
+test('v5 backup keeps the weekly set-aside; older files leave it to be converted', () => {
+  assert.equal(parseBackup(json(buildBackup({ ...sample(), setAsideWeeklyCents: 11538 }))).setAsideWeeklyCents, 11538);
+  assert.equal(parseBackup(json(buildBackup(sample()))).setAsideWeeklyCents, null);
+});

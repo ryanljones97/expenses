@@ -40,51 +40,80 @@ test('labels', () => {
 
 test('monthly amounts: whole months exact, part months by days', () => {
   assert.deepEqual(monthSlices('2026-11-29', '2026-12-05'), [
-    { month: '2026-11', covered: 2, dim: 30 },
-    { month: '2026-12', covered: 5, dim: 31 },
+    { month: '2026-11', first: 29, covered: 2, dim: 30 },
+    { month: '2026-12', first: 1, covered: 5, dim: 31 },
   ]);
   assert.equal(prorate(310000, { covered: 31, dim: 31 }), 310000);
   assert.equal(prorate(310000, { covered: 7, dim: 31 }), 70000);
 });
 
-test('week view: monthly amounts are one steady weekly figure (× 12 ÷ 52); dated items exact', () => {
+test('week view: monthly amounts by days, weekly set-aside in full; dated items exact', () => {
   const s = periodSummary({
     ...base, kind: 'week', anchor: '2026-12-09', // Dec 6-12
-    savingsGoalCents: 52000,
+    setAsideWeeklyCents: 12000,
     expenses: [exp('2026-12-06', 1000), exp('2026-12-12', 500), exp('2026-12-13', 9999)],
     incomes: [inc('2026-12-08', 20000), inc('2026-12-20', 50000)],
     fixed: [{ id: 'mortgage', name: 'Mortgage', amountCents: 260000, categoryId: 'cat-utilities', startMonth: '2026-01' }],
   });
-  assert.equal(s.baseIncome, 71538); // 310000 * 12 / 52
-  assert.equal(s.savingsGoal, 12000); // 52000 * 12 / 52
+  assert.equal(s.baseIncome, 70000); // 310000 * 7 / 31
+  assert.equal(s.savingsGoal, 12000);
   assert.equal(s.extraIncomeTotal, 20000);
-  assert.equal(s.income, 91538);
+  assert.equal(s.income, 90000);
   assert.equal(s.variableTotal, 1500); // Dec 13 is next week
-  assert.equal(s.fixedTotal, 60000); // 260000 * 12 / 52
+  assert.equal(s.fixedTotal, 58710); // 260000 * 7 / 31, running total rounding
   assert.equal(s.fixedItems.length, 1);
   assert.equal(s.weekly, true);
 });
 
-test('a week spanning two months shows the SAME weekly amount, once (no month split)', () => {
+test('a week across two months: one row, with each month paying for its own days', () => {
   const mortgage = { id: 'm', name: 'Mortgage', amountCents: 260000, categoryId: 'cat-utilities', startMonth: '2026-01' };
-  const across = periodSummary({ ...base, kind: 'week', anchor: '2026-12-01', fixed: [mortgage] }); // Nov 29 - Dec 5
-  const inside = periodSummary({ ...base, kind: 'week', anchor: '2026-12-09', fixed: [mortgage] }); // Dec 6 - 12
-  assert.deepEqual(across.fixedItems.map((f) => [f.id, f.periodCents]), [['m', 60000]]);
-  assert.equal(across.fixedTotal, inside.fixedTotal);
-  assert.equal(across.baseIncome, inside.baseIncome);
-  assert.equal(across.fixedByCategory.length, 1);
-  assert.equal(across.fixedByCategory[0].items.length, 1);
+  const s = periodSummary({ ...base, kind: 'week', anchor: '2026-12-01', fixed: [mortgage] }); // Nov 29 - Dec 5
+  assert.equal(s.fixedItems.length, 1);
+  assert.deepEqual(s.fixedItems[0].parts, [
+    { month: '2026-11', days: 2, dim: 30, cents: 17333 },
+    { month: '2026-12', days: 5, dim: 31, cents: 41935 },
+  ]);
+  assert.equal(s.fixedTotal, 17333 + 41935);
 });
 
-test('a week belongs to the month holding most of its days (start, stop, skipped months)', () => {
-  // Nov 29 - Dec 5: 2 days in November, 5 in December -> December.
+test('the weekly pieces of a month add up to exactly the monthly bill', () => {
+  for (const amountCents of [260000, 1549, 14200, 99999]) {
+    const f = { id: 'm', name: 'Bill', amountCents, categoryId: 'cat-utilities', startMonth: '2026-01' };
+    const got = {};
+    for (let d = 0; d < 53; d += 1) {
+      const anchor = new Date(Date.UTC(2026, 8, 27 + d * 7)).toISOString().slice(0, 10);
+      const s = periodSummary({ ...base, kind: 'week', anchor, fixed: [f] });
+      for (const p of s.fixedItems[0]?.parts ?? []) got[p.month] = (got[p.month] ?? 0) + p.cents;
+    }
+    for (const m of ['2026-10', '2026-11', '2026-12', '2027-01', '2027-02']) assert.equal(got[m], amountCents, m);
+  }
+});
+
+test('weekly set-aside: full weeks take all of it, a start week its days, a month days / 7', () => {
+  const at = (more) => periodSummary({ ...base, setAsideWeeklyCents: 11538, kind: 'week', anchor: '2026-12-01', ...more }).savingsGoal;
+  assert.equal(at({}), 11538); // Nov 29 - Dec 5, across two months
+  assert.equal(at({ anchor: '2026-12-09' }), 11538);
+  assert.equal(at({ startDate: '2026-12-01' }), Math.round(11538 * 5 / 7));
+  assert.equal(at({ kind: 'month' }), Math.round(11538 * 31 / 7));
+});
+
+test('left to spend = (income + variable income - set-aside) - (variable + fixed)', () => {
+  const s = periodSummary({ ...saveData, setAsideWeeklyCents: 11538, kind: 'week', anchor: '2026-12-01', startDate: '2026-12-01' });
+  assert.equal(s.days, 5);
+  assert.equal(s.remaining, (s.baseIncome + s.extraIncomeTotal - s.savingsGoal) - (s.variableTotal + s.fixedTotal));
+});
+
+test('a week across two months honours each month\'s start, stop and skips', () => {
+  // Nov 29 - Dec 5: 2 days in November, 5 in December.
   const week = (f) => periodSummary({ ...base, kind: 'week', anchor: '2026-12-01', fixed: [f] }).fixedTotal;
-  const f = { id: 'x', name: 'Gym', amountCents: 5200, categoryId: 'cat-other', startMonth: '2026-01' };
-  assert.equal(week(f), 1200);
-  assert.equal(week({ ...f, skips: ['2026-12'] }), 0); // removed for December
-  assert.equal(week({ ...f, skips: ['2026-11'] }), 1200); // November skip doesn't matter
-  assert.equal(week({ ...f, endMonth: '2026-11' }), 0); // stopped after November
-  assert.equal(week({ ...f, startMonth: '2026-12' }), 1200); // starts in December
+  const f = { id: 'x', name: 'Gym', amountCents: 9300, categoryId: 'cat-other', startMonth: '2026-01' };
+  const nov = 620; // 9300 * 2 / 30
+  const dec = 1500; // 9300 * 5 / 31
+  assert.equal(week(f), nov + dec);
+  assert.equal(week({ ...f, skips: ['2026-12'] }), nov);
+  assert.equal(week({ ...f, skips: ['2026-11'] }), dec);
+  assert.equal(week({ ...f, endMonth: '2026-11' }), nov);
+  assert.equal(week({ ...f, startMonth: '2026-12' }), dec);
 });
 
 test('year view: 12 months of income; fixed counted per active month', () => {
@@ -181,7 +210,7 @@ test('before tracking started, monthly income, set-aside and fixed bills do not 
   assert.equal(weekBefore.income, 0);
   assert.equal(weekBefore.fixedTotal, 0);
   const weekOf = periodSummary({ ...data, kind: 'week', anchor: '2026-11-15' }); // Nov 15-21
-  assert.equal(weekOf.fixedTotal, 60000);
+  assert.equal(weekOf.fixedTotal, Math.round(260000 * 7 / 30));
   const year = periodSummary({ ...data, kind: 'year', anchor: '2026-06-01' });
   assert.equal(year.income, Math.round(310000 * 16 / 30) + 310000); // from Nov 15, then all of Dec
 });
@@ -215,7 +244,7 @@ test('an overspent week lowers the savings total', () => {
 test('starting mid-week counts only the days from the start date, across a year end too', () => {
   const s = weekView('2026-12-02', '2026-12-03'); // Thu Dec 3 - Sat Dec 5: 3 of 7 days
   assert.equal(s.partialStart, true);
-  assert.equal(s.baseIncome, Math.round(Math.round(590000 * 12 / 52) * 3 / 7));
+  assert.equal(s.baseIncome, Math.round(590000 * 5 / 31) - Math.round(590000 * 2 / 31)); // Dec 3-5 of a 31-day month
   assert.equal(s.variableTotal, 20000); // Nov 30 is before the start
   assert.ok(weekView('2027-01-01', '2027-01-01').baseIncome > 0); // week mostly in December
   assert.deepEqual(savingsProgress({ startDate: '2026-12-11', today: '2026-12-10', ...saveData }), { saved: 0, thisWeek: 0, weeks: 0, finished: [], current: null });
@@ -235,8 +264,8 @@ test('biweekly pay: half a paycheck a week, 26 a year, 26/12 in a month', () => 
 
 test('weekly leftover = paycheck share + extra income - fixed - spending, and the weeks add up', () => {
   const p = savingsProgress({ startDate: '2026-11-29', today: '2026-12-23', ...saveData, paycheckCents: 270000, incomeCents: paycheckToMonthly(270000) });
-  const first = p.finished[0]; // Nov 29 - Dec 5: 1350 pay + 250 extra - 600 mortgage - 320 spent
-  assert.deepEqual([first.income, first.spent, first.leftover], [160000, 92000, 68000]);
+  const first = p.finished[0]; // Nov 29 - Dec 5: 1350 pay + 250 extra - 592.68 mortgage - 320 spent
+  assert.deepEqual([first.income, first.spent, first.leftover], [160000, 91268, 68732]);
   assert.equal(p.saved, p.finished.reduce((t, w) => t + w.income - w.spent, 0));
 });
 

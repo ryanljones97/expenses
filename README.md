@@ -16,7 +16,7 @@ A phone-first app for simple monthly expense tracking. It installs to your home 
 | **Balances** | Enter your checking and savings balances whenever you like. Shows the latest totals, change since last month, a chart by month, a 6-month **forecast**, and the full history. |
 | **More → Categories** | Add, rename, reorder or delete. Renaming keeps every expense attached. Deleting a category that's in use asks where to move its expenses. |
 | **More → Settings → Transactions** | Every entry in an editable table, grouped by week, with the math: paycheck share, variable income, bills, spending, leftover, and savings so far. Tap a row to change its type, amount, date, item or category, or delete it. Paycheck, set-aside and bills (amount and first month) can be edited here too. It's the same data as Summary, so changes show in both. Entries that aren't counted (before tracking started, or after this week) are listed at the bottom. |
-| **More → Settings** | Your pay (**every 2 weeks** or monthly), monthly set-aside, savings goal, the **Tracking since** date, backup and export, and **Delete entries**: pick a date range (and which kinds: expenses, income & refunds, balances), then delete line items one at a time with ✕ or all that match. Fixed expenses, categories and settings are never touched. |
+| **More → Settings** | Your pay (**every 2 weeks** or monthly), **weekly set-aside**, savings goal, the **Tracking since** date, backup and export, and **Delete entries**: pick a date range (and which kinds: expenses, income & refunds, balances), then delete line items one at a time with ✕ or all that match. Fixed expenses, categories and settings are never touched. |
 | **More → Fixed expenses** | Subscriptions, rent, bills: counted automatically every month. |
 
 **Deleting things.** Every list has a ✕ that asks before deleting: expenses, extra income, balance entries, fixed expenses and categories.
@@ -28,8 +28,9 @@ A phone-first app for simple monthly expense tracking. It installs to your home 
 
 - *Income* = regular pay + extra income dated in the period.
 - *Spent* = variable expenses dated in the period + fixed expenses for it.
-- *Left to spend* = income − monthly set-aside − spent. It turns yellow below 20% of what's spendable, and red below zero.
-- **Week and Year views:** dated items count where they're dated. Monthly amounts (income, savings goal, fixed expenses) count per month in a year. In a week they show as one steady weekly amount, monthly × 12 ÷ 52, so a $2,600 mortgage is $600 every week, even when a week spans two months. A week counts as part of the month holding most of its days (for removed months and start/stop). Weeks run Sunday to Saturday.
+- *Left to spend* = (income + variable income − set-aside) − (fixed + variable expenses). It turns yellow below 20% of what's spendable, and red below zero.
+- **Week and Year views:** dated items count where they're dated. The set-aside is a weekly amount. Fixed bills (and monthly income) are split by days: a full December week gets 7/31 of the bill. A week across two months takes each month's days from that month, and only if the bill counts in that month. A month's weekly pieces add up to exactly its bill.
+- **History:** nothing calculated is stored. Every past week, month and the savings bar are worked out again from your entries and current settings each time, so changes always reach historical data.
 - Fixed expenses count from the month you add them.
 
 **Tracking since.** Everything counts from this day (set in Settings; it defaults to your first entry). The week, month and year it falls in only count the days from it on. You can't page back before it.

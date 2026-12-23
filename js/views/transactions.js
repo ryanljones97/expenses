@@ -3,18 +3,18 @@
 // the rest of the app, so an edit here shows on Summary and the other way round.
 import { h, toast, confirmDialog } from '../dom.js';
 import {
-  state, saveTransaction, deleteEntries, updateFixed, setPaycheck, setIncome, setSavingsGoal,
+  state, saveTransaction, deleteEntries, updateFixed, setPaycheck, setIncome, setSetAside,
 } from '../store.js';
 import { validateExpense, validateIncome } from '../expenses.js';
 import { parseCents, centsToInput, formatCents } from '../money.js';
 import { savingsProgress, uncountedEntries, weekStart, todayISO, monthLabel } from '../totals.js';
-import { topbar, field, categoryPicker, shortDate } from './ui.js';
+import { topbar, field, categoryPicker, shortDate, partsText } from './ui.js';
 
 const TYPES = { expense: 'Expense', income: 'Variable income', refund: 'Refund' };
 let open = null; // week start dates that are unfolded (kept while the app is open)
 
 const signed = (cents) => `${cents < 0 ? '−' : '+'}${formatCents(Math.abs(cents))}`;
-const minus = (cents) => (cents < 0 ? `+${formatCents(-cents)}` : `−${formatCents(cents)}`);
+const minus = (cents) => (cents > 0 ? `−${formatCents(cents)}` : `${cents < 0 ? '+' : ''}${formatCents(-cents || 0)}`);
 const typeOf = (kind, item) => (kind === 'expenses' ? 'expense' : item.categoryId ? 'refund' : 'income');
 const byDate = (a, b) => a.date.localeCompare(b.date) || (a.createdAt ?? '').localeCompare(b.createdAt ?? '');
 const catName = (id) => state.categories.find((c) => c.id === id)?.name ?? 'Uncategorized';
@@ -56,7 +56,7 @@ export function transactionsView() {
 
   const paySub = () => (state.paycheckCents != null
     ? `Half of ${formatCents(state.paycheckCents)} every 2 weeks`
-    : `${formatCents(state.incomeCents)} a month × 12 ÷ 52`);
+    : `${formatCents(state.incomeCents)} a month, by days`);
 
   const mathRow = (title, amount, cls = 'tx-math', sub) => row({ title, sub, amount, cls });
   const table = (label, ...rows) => h('table', { class: 'tx-table', 'aria-label': label },
@@ -161,7 +161,7 @@ export function transactionsView() {
   const payForm = () => (state.paycheckCents != null
     ? amountForm({ label: 'Paycheck, every 2 weeks ($)', hint: 'Used for every week, past weeks too.', cents: state.paycheckCents, save: setPaycheck })
     : amountForm({ label: 'Monthly income ($)', hint: 'Used for every week, past weeks too. To enter a biweekly paycheck instead, go to Settings.', cents: state.incomeCents, save: setIncome }));
-  const asideForm = () => amountForm({ label: 'Monthly set-aside ($)', hint: 'It stays in your savings; it only lowers “left to spend”.', cents: state.savingsGoalCents, save: setSavingsGoal });
+  const asideForm = () => amountForm({ label: 'Weekly set-aside ($)', hint: 'It stays in your savings; it only lowers “left to spend”.', cents: state.setAsideWeeklyCents, save: setSetAside });
 
   // --- sections -----------------------------------------------------------
 
@@ -180,7 +180,7 @@ export function transactionsView() {
         row({ key: `${key}:pay`, title: state.paycheckCents != null ? 'Paycheck' : 'Regular income', sub: paySub(), amount: signed(s.baseIncome), cls: 'tx-in', editor: payForm }),
         [...s.extraIncomes].sort(byDate).map((i) => entryRow('incomes', i, key)),
         mathRow('Total income', formatCents(w.income)),
-        s.fixedItems.map((f) => billRow(f, key, minus(f.periodCents), `Monthly bill · ${formatCents(f.amountCents)} × 12 ÷ 52`)),
+        s.fixedItems.map((f) => billRow(f, key, minus(f.periodCents), `${formatCents(f.amountCents)} a month · ${partsText(f.parts)}`)),
         [...s.variableItems.map((e) => ({ ...e, kind: 'expenses' })), ...s.refunds.map((r) => ({ ...r, kind: 'incomes' }))]
           .sort(byDate).map(({ kind, ...item }) => entryRow(kind, item, key)),
         mathRow('Total spent', minus(w.spent)),
@@ -206,7 +206,7 @@ export function transactionsView() {
 
   function draw() {
     const data = {
-      startDate: state.startDate, incomeCents: state.incomeCents, paycheckCents: state.paycheckCents, savingsGoalCents: state.savingsGoalCents,
+      startDate: state.startDate, incomeCents: state.incomeCents, paycheckCents: state.paycheckCents, savingsGoalCents: state.savingsGoalCents, setAsideWeeklyCents: state.setAsideWeeklyCents,
       categories: state.categories, fixed: state.fixed, expenses: state.expenses, incomes: state.incomes,
     };
     const p = savingsProgress(data);
@@ -226,7 +226,7 @@ export function transactionsView() {
       h('h2', { class: 'section-title' }, 'Used in every week'),
       h('div', { class: 'card tx-week' }, table('Used in every week',
         row({ key: 'all:pay', title: state.paycheckCents != null ? 'Paycheck' : 'Regular income', sub: state.paycheckCents != null ? 'Every 2 weeks' : 'Monthly', amount: formatCents(state.paycheckCents ?? state.incomeCents), editor: payForm }),
-        row({ key: 'all:aside', title: 'Set-aside', sub: 'Monthly', amount: formatCents(state.savingsGoalCents), editor: asideForm }),
+        row({ key: 'all:aside', title: 'Set-aside', sub: 'Every week', amount: formatCents(state.setAsideWeeklyCents), editor: asideForm }),
         bills)),
       h('div', { class: 'tx-heading' },
         h('h2', { class: 'section-title' }, 'Week by week'),

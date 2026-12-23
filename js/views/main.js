@@ -76,7 +76,7 @@ function fixedSection(s) {
 function savingsSection(s) {
   if (s.savings === 'none') {
     return h('a', { class: 'card row savings-empty', href: '#/settings' },
-      h('span', { class: 'grow' }, 'Set a monthly set-aside', h('small', {}, 'Put a fixed amount aside before you budget')),
+      h('span', { class: 'grow' }, 'Set a weekly set-aside', h('small', {}, 'Put a fixed amount aside before you budget')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
   }
   const goal = formatCents(s.savingsGoal);
@@ -94,7 +94,7 @@ function savingsSection(s) {
     h('div', { class: 'savings-head' },
       h('span', { class: 'savings-icon', 'aria-hidden': 'true' }, icon),
       h('span', { class: 'grow' }, h('strong', {}, text[0]), h('small', {}, text[1])),
-      h('span', { class: 'savings-goal' }, `${goal}/${{ week: 'wk', month: 'mo', year: 'yr' }[s.kind]}`)),
+      h('span', { class: 'savings-goal' }, s.partialStart ? goal : `${goal}/${{ week: 'wk', month: 'mo', year: 'yr' }[s.kind]}`)),
     meter);
 }
 
@@ -167,7 +167,7 @@ export function mainView() {
     kind: state.period,
     anchor: state.anchor,
     incomeCents: state.incomeCents, paycheckCents: state.paycheckCents,
-    savingsGoalCents: state.savingsGoalCents,
+    savingsGoalCents: state.savingsGoalCents, setAsideWeeklyCents: state.setAsideWeeklyCents,
     categories: state.categories,
     expenses: state.expenses,
     fixed: state.fixed,
@@ -175,16 +175,23 @@ export function mainView() {
     startDate: state.startDate,
   });
   const hasGoal = s.savingsGoal > 0;
+  const less = (cents) => (cents > 0 ? `−${formatCents(cents)}` : `${cents < 0 ? '+' : ''}${formatCents(-cents || 0)}`);
+  // In the week tracking started, say on each line that only part of it counts.
+  const short = () => s.weekly && s.partialStart && h('small', {}, `${s.days} of 7 days`);
+  const money = (cents) => formatCents(cents).replace('-', '−');
+  const formula = `(${money(s.baseIncome)} income + ${money(s.extraIncomeTotal)} variable income${hasGoal ? ` − ${money(s.savingsGoal)} set aside` : ''})`
+    + ` − (${money(s.fixedTotal)} fixed + ${money(s.variableTotal)} variable) = ${money(s.remaining)}`;
 
   const summary = h('section', { class: `card summary status-${s.status}` },
-    h('a', { class: 'kv link', href: '#/income' }, h('span', {}, 'Income'), h('strong', {}, formatCents(s.baseIncome))),
+    h('a', { class: 'kv link', href: '#/income' }, h('span', {}, 'Income', short()), h('strong', {}, formatCents(s.baseIncome))),
     ...variableIncomeRows(s),
-    hasGoal && h('a', { class: 'kv link', href: '#/settings' }, h('span', {}, 'Set aside'), h('strong', {}, `−${formatCents(s.savingsGoal)}`)),
-    h('div', { class: 'kv' }, h('span', {}, 'Spent'), h('strong', {}, formatCents(s.totalSpent))),
+    hasGoal && h('a', { class: 'kv link', href: '#/settings' }, h('span', {}, 'Set aside', short()), h('strong', {}, `−${formatCents(s.savingsGoal)}`)),
+    h('div', { class: 'kv' }, h('span', {}, 'Fixed expenses', short()), h('strong', {}, less(s.fixedTotal))),
+    h('div', { class: 'kv' }, h('span', {}, 'Variable expenses'), h('strong', {}, less(s.variableTotal))),
     spendingBar(s),
     (hasGoal || s.fixedTotal > 0) && h('p', { class: 'stack-key' },
-      s.fixedTotal > 0 && h('span', { class: 'key-item' }, h('span', { class: 'key-fixed', 'aria-hidden': 'true' }), `Fixed ${formatCents(s.fixedTotal)}`),
-      s.fixedTotal > 0 && h('span', { class: 'key-item' }, h('span', { class: 'key-variable', 'aria-hidden': 'true' }), `Variable ${formatCents(s.variableTotal)}`),
+      s.fixedTotal > 0 && h('span', { class: 'key-item' }, h('span', { class: 'key-fixed', 'aria-hidden': 'true' }), 'Fixed'),
+      s.fixedTotal > 0 && h('span', { class: 'key-item' }, h('span', { class: 'key-variable', 'aria-hidden': 'true' }), 'Variable'),
       hasGoal && h('span', { class: 'key-item' }, h('span', { class: 'key-hatch', 'aria-hidden': 'true' }), 'Savings')),
     h('div', { class: 'remaining' },
       h('div', {},
@@ -192,10 +199,9 @@ export function mainView() {
         h('span', { class: 'badge' }, STATUS_TEXT[s.status])),
       h('strong', { class: 'big' }, formatCents(s.remaining))),
     s.status === 'over' && h('p', { class: 'over-banner', role: 'alert' }, `Over budget by ${formatCents(-s.remaining)}`),
-    s.weekly && h('p', { class: 'prorate-note' }, state.paycheckCents != null
-      ? 'Income counts half a paycheck each week. Set-aside and fixed bills are monthly amounts shown weekly: × 12 ÷ 52.'
-      : 'Monthly amounts (income, set-aside, fixed) are shown as a weekly amount: × 12 ÷ 52, the same every week.'),
-    s.partialStart && h('p', { class: 'prorate-note' }, `You started tracking on ${shortDate(state.startDate)}, so this ${periodWord()} only counts from that day.`),
+    !s.beforeStart && h('p', { class: 'prorate-note formula' }, formula),
+    s.weekly && h('p', { class: 'prorate-note' }, `${state.paycheckCents != null ? 'Income is half a paycheck. Fixed bills are' : 'Income and fixed bills are'} this week’s days out of the month. When a week crosses two months, each month pays for its own days.`),
+    s.partialStart && h('p', { class: 'prorate-note' }, `You started tracking on ${shortDate(state.startDate)}, so this ${periodWord()} only counts from that day${s.weekly ? `: ${s.days} of 7 days of income, set-aside and bills` : ''}.`),
     s.beforeStart && h('p', { class: 'prorate-note' }, `This is before you started tracking (${shortDate(state.startDate)}), so your pay, set-aside and bills aren’t counted.`),
     state.incomeCents === 0 && h('a', { class: 'hint-link', href: '#/settings' }, 'Set your paycheck →'));
 

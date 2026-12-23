@@ -9,14 +9,14 @@ import { topbar, field, viewRange, deletableRow, shortDate, categoryPicker } fro
 /** Income for the week / month / year on the Summary tab: monthly income, each extra income, total. */
 export function incomeListView() {
   const s = periodSummary({
-    kind: state.period, anchor: state.anchor, incomeCents: state.incomeCents, paycheckCents: state.paycheckCents, savingsGoalCents: state.savingsGoalCents,
+    kind: state.period, anchor: state.anchor, incomeCents: state.incomeCents, paycheckCents: state.paycheckCents, savingsGoalCents: state.savingsGoalCents, setAsideWeeklyCents: state.setAsideWeeklyCents,
     categories: state.categories, expenses: [], fixed: [], incomes: state.incomes, startDate: state.startDate,
   });
   const catName = (id) => state.categories.find((c) => c.id === id)?.name ?? 'Uncategorized';
   const biweekly = state.paycheckCents != null;
   const baseNote = (biweekly
     ? { week: 'Half a paycheck', month: 'Average month: 26 paychecks ÷ 12', year: '26 paychecks' }
-    : { week: 'Weekly amount (monthly × 12 ÷ 52)', month: 'Every month', year: 'Monthly income × 12' })[s.kind];
+    : { week: 'By days: this week’s share of each month', month: 'Every month', year: 'Monthly income × 12' })[s.kind];
   const rows = [
     h('li', {}, h('a', { class: 'row', href: '#/settings' },
       h('span', { class: 'grow' }, biweekly ? `Paycheck · ${formatCents(state.paycheckCents)} every 2 weeks` : 'Monthly income', h('small', {}, `${baseNote} · change in Settings`)),

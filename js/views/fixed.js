@@ -5,7 +5,7 @@ import { state, saveFixed, stopFixed, skipFixed, unskipFixed, deleteFixed } from
 import { validateFixed } from '../expenses.js';
 import { monthSummary, currentMonth, monthLabel } from '../totals.js';
 import { centsToInput, formatCents } from '../money.js';
-import { topbar, field, categoryPicker, moreTabs, deletableRow } from './ui.js';
+import { topbar, field, categoryPicker, moreTabs, deletableRow, partsText } from './ui.js';
 
 const amountOf = (f) => f.periodCents ?? f.amountCents;
 
@@ -74,11 +74,12 @@ export function fixedTable(groups, total, { mode = 'manage', month, skipped = []
           h('span', { class: 'amount' }, formatCents(g.total)))));
     }
     for (const f of g.items) {
+      const split = mode === 'period' && f.parts?.length === 2 && partsText(f.parts); // week across two months
       const inner = single
         ? [dot(),
-          h('span', { class: 'grow' }, f.name, h('small', {}, g.category?.name ?? 'Uncategorized')),
+          h('span', { class: 'grow' }, f.name, h('small', {}, g.category?.name ?? 'Uncategorized'), split && h('small', { class: 'wrap' }, split)),
           h('span', { class: 'amount' }, formatCents(amountOf(f)))]
-        : [h('span', { class: 'grow' }, f.name),
+        : [h('span', { class: 'grow' }, f.name, split && h('small', { class: 'wrap' }, split)),
           h('span', { class: 'amount muted' }, formatCents(amountOf(f)))];
       const itemClass = single ? 'single' : 'group-item';
       if (mode === 'month') {

@@ -1,9 +1,9 @@
 // Settings: income, savings goal, backup/export. (API key arrives in Phase 3.)
 import { h, toast, refresh, confirmDialog, alertDialog } from '../dom.js';
-import { state, setIncome, setPaycheck, setSavingsGoal, snapshot, markBackedUp, replaceAll, setStartDate, setSavingsTarget } from '../store.js';
+import { state, setIncome, setPaycheck, setSetAside, snapshot, markBackedUp, replaceAll, setStartDate, setSavingsTarget } from '../store.js';
 import { parseCents, centsToInput, formatCents } from '../money.js';
 import { buildBackup, parseBackup, buildCsv } from '../backup.js';
-import { todayISO, paycheckToMonthly } from '../totals.js';
+import { todayISO, paycheckToMonthly, weeklyToMonthly } from '../totals.js';
 import { shortDate } from './ui.js';
 import { topbar, field, moreTabs } from './ui.js';
 
@@ -189,12 +189,12 @@ export function settingsView() {
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
     payForm(),
     moneyForm({
-      label: 'Monthly set-aside ($)',
-      hint: 'Put aside every month before you budget. Your “left to spend” is income minus this. Leave blank or 0 for none.',
+      label: 'Weekly set-aside ($)',
+      hint: 'Put aside every week before you budget. Your “left to spend” is income minus this. Leave blank or 0 for none.',
       button: 'Save set-aside',
-      initialCents: state.savingsGoalCents,
-      save: setSavingsGoal,
-      done: (c) => (c ? `Monthly set-aside: ${formatCents(c)}` : 'Monthly set-aside removed'),
+      initialCents: state.setAsideWeeklyCents,
+      save: setSetAside,
+      done: (c) => (c ? `Set-aside: ${formatCents(c)} a week, about ${formatCents(weeklyToMonthly(c))} a month` : 'Set-aside removed'),
     }),
     moneyForm({
       label: 'Savings goal ($)',

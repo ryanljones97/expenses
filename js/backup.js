@@ -5,9 +5,9 @@ import { assignColorSlots, cleanName, COLOR_SLOTS } from './categories.js';
 
 export const BACKUP_APP = 'expense-tracker';
 // v2 adds extra income, balances and skipped months; v3 adds the tracking start
-// date, the savings goal and refund categories; v4 adds biweekly pay. Older files
-// still import.
-export const BACKUP_VERSION = 4;
+// date, the savings goal and refund categories; v4 adds biweekly pay; v5 the weekly set-aside.
+// Older files still import.
+export const BACKUP_VERSION = 5;
 
 /** data: { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances } */
 export function buildBackup(data, now = new Date()) {
@@ -18,6 +18,7 @@ export function buildBackup(data, now = new Date()) {
     currency: 'USD',
     settings: {
       incomeCents: data.incomeCents, paycheckCents: data.paycheckCents ?? null, savingsGoalCents: data.savingsGoalCents,
+      setAsideWeeklyCents: data.setAsideWeeklyCents ?? null,
       startDate: data.startDate ?? null, savingsTargetCents: data.savingsTargetCents ?? 0,
     },
     categories: data.categories,
@@ -72,6 +73,8 @@ export function parseBackup(text) {
   if (savingsGoalCents > incomeCents) fail('Savings goal is more than income.');
   const paycheckCents = s.paycheckCents ?? null;
   if (paycheckCents != null && (!isCents(paycheckCents) || paycheckCents < 0)) fail('The paycheck must be whole cents (0 or more).');
+  const setAsideWeeklyCents = s.setAsideWeeklyCents ?? null;
+  if (setAsideWeeklyCents != null && (!isCents(setAsideWeeklyCents) || setAsideWeeklyCents < 0)) fail('The set-aside must be whole cents (0 or more).');
   const startDate = s.startDate ?? null;
   if (startDate != null && !isISODate(startDate)) fail('The tracking start date must be YYYY-MM-DD.');
   const savingsTargetCents = s.savingsTargetCents ?? 0;
@@ -159,7 +162,7 @@ export function parseBackup(text) {
   });
 
   return {
-    incomeCents, paycheckCents, savingsGoalCents, startDate, savingsTargetCents,
+    incomeCents, paycheckCents, savingsGoalCents, setAsideWeeklyCents, startDate, savingsTargetCents,
     categories, expenses, fixed, incomes, balances, exportedAt: optStr(raw.exportedAt),
   };
 }

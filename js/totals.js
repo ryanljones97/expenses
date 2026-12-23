@@ -164,7 +164,7 @@ export function monthSlices(start, end) {
     const dim = daysInMonth(m);
     const from = start > `${m}-01` ? start : `${m}-01`;
     const to = end < `${m}-${pad(dim)}` ? end : `${m}-${pad(dim)}`;
-    slices.push({ month: m, covered: (toUTC(to) - toUTC(from)) / DAY_MS + 1, dim });
+    slices.push({ month: m, first: Number(from.slice(8)), covered: (toUTC(to) - toUTC(from)) / DAY_MS + 1, dim });
   }
   return slices;
 }
@@ -174,24 +174,35 @@ export function paycheckToMonthly(paycheckCents) {
   return Math.round((paycheckCents * 26) / 12);
 }
 
-/** A monthly amount as a steady weekly figure: × 12 months ÷ 52 weeks. */
+/** A monthly amount as an average week: × 12 months ÷ 52 weeks. (Converts old monthly set-asides.) */
 export function weeklyAmount(cents) {
   return Math.round((cents * 12) / 52);
 }
 
-/** A monthly amount's share of a slice: whole months are exact, part months by days. */
-export function prorate(cents, slice) {
-  return slice.covered === slice.dim ? cents : Math.round((cents * slice.covered) / slice.dim);
+/**
+ * A monthly amount's share of some days of that month. Rounded as a running
+ * total through the month, so a month's pieces add up to exactly the amount.
+ */
+export function prorate(cents, { first = 1, covered, dim }) {
+  const upTo = (day) => Math.round((cents * day) / dim);
+  return upTo(first - 1 + covered) - upTo(first - 1);
+}
+
+/** A weekly amount as an average month: 52 weeks a year ÷ 12. */
+export function weeklyToMonthly(cents) {
+  return Math.round((cents * 52) / 12);
 }
 
 /**
  * Everything the main screen needs for one week, month or year.
  *
  * - Dated items (variable expenses, extra income) count where they're dated.
- * - Monthly amounts (income, savings goal, fixed expenses) count per month
- *   they apply to in a month or year. In a week they show as one steady
- *   weekly amount (monthly × 12 ÷ 52), the same every week; the week belongs to
- *   the month holding most of its days (for start/stop and skipped months).
+ * - Monthly amounts (fixed expenses, monthly income) are split by days: a week
+ *   gets 7/31 of a December bill, and a week across two months takes each
+ *   month's days from that month's bill (if it counts in that month). So the
+ *   weekly pieces of a month add up to exactly the monthly amount.
+ * - The set-aside is a weekly amount: a full week takes all of it, a month its
+ *   days ÷ 7.
  *
  *   income    = regular pay (for the period) + extra income in the period
  *   spendable = income - savings goal (for the period)
@@ -201,6 +212,7 @@ export function prorate(cents, slice) {
 export function periodSummary({
   kind = 'month', anchor, incomeCents, savingsGoalCents = 0, categories, expenses, fixed = [], incomes = [],
   paycheckCents = null, // paid every 2 weeks: this much per paycheck (incomeCents is then its monthly average)
+  setAsideWeeklyCents = null, // put aside each week (savingsGoalCents is then its monthly average)
   startDate = null, // "YYYY-MM-DD": monthly amounts don't count before the month tracking started
 }) {
   assertCents(incomeCents);
@@ -210,20 +222,17 @@ export function periodSummary({
   const beforeStart = !!startDate && range.end < startDate;
   const from = countedFrom(range, startDate);
   const partialStart = from > range.start;
-  const slices = monthSlices(range.start, range.end);
   const liveSlices = beforeStart ? [] : monthSlices(from, range.end);
   const inRange = (iso) => iso >= from && iso <= range.end;
   const ordered = [...categories].sort((a, b) => a.order - b.order);
 
   // How much of a monthly amount counts in this period. `counts(month)` says
   // whether it applies in a given month (fixed items start, stop and skip).
-  const weekMonth = kind === 'week' ? slices.reduce((a, b) => (b.covered > a.covered ? b : a)).month : null;
   // Before tracking started, monthly amounts (income, set-aside, fixed) don't count.
   const liveDays = liveSlices.reduce((t, sl) => t + sl.covered, 0);
-  const share = (cents, counts = () => true) => (kind === 'week'
-    ? (counts(weekMonth) ? Math.round((weeklyAmount(cents) * liveDays) / 7) : 0)
-    : liveSlices.reduce((t, sl) => t + (counts(sl.month) ? prorate(cents, sl) : 0), 0));
-  const appliesIn = (counts) => !beforeStart && (kind === 'week' ? counts(weekMonth) : liveSlices.some((sl) => counts(sl.month)));
+  const partsOf = (cents, counts = () => true) => liveSlices.filter((sl) => counts(sl.month))
+    .map((sl) => ({ month: sl.month, days: sl.covered, dim: sl.dim, cents: prorate(cents, sl) }));
+  const share = (cents) => partsOf(cents).reduce((t, p) => t + p.cents, 0);
 
   // Income: the monthly amount for the period, plus extra (ad-hoc) income dated in it.
   // Biweekly pay is spread evenly: half a paycheck a week, 26 paychecks a year.
@@ -238,7 +247,7 @@ export function periodSummary({
   const refunds = incomes.filter((i) => inRange(i.date) && i.categoryId).sort(byNewest);
   const extraIncomeTotal = sumCents(extraIncomes);
   const income = baseIncome + extraIncomeTotal;
-  const savingsGoal = share(savingsGoalCents);
+  const savingsGoal = setAsideWeeklyCents != null ? Math.round((setAsideWeeklyCents * liveDays) / 7) : share(savingsGoalCents);
 
   // Variable (one-off) expenses: one row per category, including empty ones.
   const variable = expenses.filter((e) => inRange(e.date));
@@ -263,7 +272,8 @@ export function periodSummary({
   for (const f of fixed) {
     assertCents(f.amountCents);
     const counts = (m) => fixedCountsIn(f, m);
-    if (appliesIn(counts)) fixedItems.push({ ...f, periodCents: share(f.amountCents, counts) });
+    const parts = partsOf(f.amountCents, counts); // how much comes from each month
+    if (parts.length) fixedItems.push({ ...f, parts, periodCents: parts.reduce((t, p) => t + p.cents, 0) });
     else if (kind === 'month' && fixedSkippedIn(f, range.month)) fixedSkipped.push(f);
   }
   const groups = new Map();
@@ -289,7 +299,8 @@ export function periodSummary({
   return {
     ...range,
     label: periodLabel(range),
-    weekly: kind === 'week', // monthly amounts shown as a weekly equivalent
+    weekly: kind === 'week',
+    days: liveDays, // days that count in this period
     beforeStart,
     partialStart, // tracking started partway through this period
     income,

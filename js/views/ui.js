@@ -3,6 +3,7 @@ import { h, back, toast, refresh, confirmDialog } from '../dom.js';
 import { periodRange, periodLabel, shiftPeriod, isCurrentPeriod, todayISO, PERIODS } from '../totals.js';
 import { state, addCat, setPeriod } from '../store.js';
 import { alphabetical } from '../categories.js';
+import { formatCents } from '../money.js';
 
 export function topbar(title, { backTo, subtitle } = {}) {
   return h('header', { class: 'topbar' },
@@ -141,6 +142,13 @@ const monthInputSupported = (() => {
   i.setAttribute('type', 'month');
   return i.type === 'month';
 })();
+
+/** "7 of 31 days in Dec", or for a week across two months "Nov $173.33 (2 of 30 days) + Dec $419.35 (5 of 31 days)". */
+export function partsText(parts) {
+  const mon = (m) => new Date(Number(m.slice(0, 4)), Number(m.slice(5)) - 1, 1).toLocaleDateString('en-US', { month: 'short' });
+  if (parts.length === 1) return `${parts[0].days} of ${parts[0].dim} days in ${mon(parts[0].month)}`;
+  return parts.map((p) => `${mon(p.month)} ${formatCents(p.cents)} (${p.days} of ${p.dim} days)`).join(' + ');
+}
 
 /** The week, month or year currently on screen. */
 export const viewRange = () => periodRange(state.period, state.anchor);

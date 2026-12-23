@@ -10,7 +10,7 @@ import { topbar, field, shortDate } from './ui.js';
 const signed = (cents) => `${cents >= 0 ? '+' : '−'}${formatCents(Math.abs(cents))}`;
 
 const progress = () => savingsProgress({
-  startDate: state.startDate, incomeCents: state.incomeCents, paycheckCents: state.paycheckCents, savingsGoalCents: state.savingsGoalCents,
+  startDate: state.startDate, incomeCents: state.incomeCents, paycheckCents: state.paycheckCents, savingsGoalCents: state.savingsGoalCents, setAsideWeeklyCents: state.setAsideWeeklyCents,
   categories: state.categories, fixed: state.fixed, expenses: state.expenses, incomes: state.incomes,
 });
 
