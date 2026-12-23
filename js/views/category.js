@@ -1,7 +1,7 @@
 // Variable expenses in one category for the week / month / year on screen.
 import { h, toast, refresh } from '../dom.js';
 import { state, deleteExpense, deleteIncome } from '../store.js';
-import { periodLabel, sumCents } from '../totals.js';
+import { periodLabel, sumCents, countedFrom } from '../totals.js';
 import { formatCents } from '../money.js';
 import { topbar, addButton, shortDate, viewRange, deletableRow } from './ui.js';
 
@@ -12,14 +12,15 @@ export function categoryView(id) {
   }
   const range = viewRange();
   const label = periodLabel(range);
+  const from = countedFrom(range, state.startDate); // same days the Summary counts
 
   const items = state.expenses
-    .filter((e) => e.categoryId === id && e.date >= range.start && e.date <= range.end)
+    .filter((e) => e.categoryId === id && e.date >= from && e.date <= range.end)
     .sort((a, b) => b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? ''));
 
   // Refunds for this category (income with this category) lower its total.
   const refunds = state.incomes
-    .filter((i) => i.categoryId === id && i.date >= range.start && i.date <= range.end)
+    .filter((i) => i.categoryId === id && i.date >= from && i.date <= range.end)
     .sort((a, b) => b.date.localeCompare(a.date));
   const refundRows = refunds.map((i) => deletableRow(
     h('a', { class: 'row', href: `#/income/${encodeURIComponent(i.id)}` },

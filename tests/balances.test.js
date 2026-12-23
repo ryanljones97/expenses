@@ -96,3 +96,10 @@ test('monthly plan with no full month yet: projects this month once a week has p
   assert.equal(monthlyPlan({ ...base, today: '2026-12-10' }).variable, 31000); // 100.00 over 10 days -> 31 days
   assert.equal(monthlyPlan({ ...base, savingsGoalCents: 999999, today: '2026-12-10' }).toSavings, 310000 - 31000); // never more than what's left
 });
+
+test('forecast: a start month with only a few tracked days is not used as typical spending', () => {
+  const plan = monthlyPlan({ incomeCents: 310000, startDate: '2026-11-29', today: '2026-12-10',
+    expenses: [{ id: 'a', date: '2026-11-30', amountCents: 100 }, { id: 'b', date: '2026-12-02', amountCents: 10000 }] });
+  assert.equal(plan.months, 0);
+  assert.equal(plan.variable, 31000); // December so far, projected - not 1.00 from two days of November
+});

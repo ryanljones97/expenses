@@ -110,7 +110,10 @@ export function monthlyPlan({ incomeCents, savingsGoalCents = 0, fixed = [], exp
   const extraIn = (m) => inMonth(incomes, m).filter((i) => !i.categoryId).reduce((t, i) => t + i.amountCents, 0);
 
   const full = [];
-  for (let m = monthOf(startDate ?? today); m < thisMonth; m = shiftMonth(m, 1)) full.push(m);
+  // The month tracking started only counts as full if it began in the first week.
+  const start = startDate ?? today;
+  const firstFull = Number(start.slice(8, 10)) <= 7 ? monthOf(start) : shiftMonth(monthOf(start), 1);
+  for (let m = firstFull; m < thisMonth; m = shiftMonth(m, 1)) full.push(m);
   const recent = full.slice(-6);
 
   let variable;

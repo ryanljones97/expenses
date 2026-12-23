@@ -1,9 +1,9 @@
 // Settings: income, savings goal, backup/export. (API key arrives in Phase 3.)
 import { h, toast, refresh, confirmDialog, alertDialog } from '../dom.js';
-import { state, setIncome, setSavingsGoal, snapshot, markBackedUp, replaceAll, setStartDate, setSavingsTarget } from '../store.js';
+import { state, setIncome, setPaycheck, setSavingsGoal, snapshot, markBackedUp, replaceAll, setStartDate, setSavingsTarget } from '../store.js';
 import { parseCents, centsToInput, formatCents } from '../money.js';
 import { buildBackup, parseBackup, buildCsv } from '../backup.js';
-import { todayISO } from '../totals.js';
+import { todayISO, paycheckToMonthly } from '../totals.js';
 import { shortDate } from './ui.js';
 import { topbar, field, moreTabs } from './ui.js';
 
@@ -118,6 +118,46 @@ function backupSection() {
     fileInput);
 }
 
+/** Regular pay: every 2 weeks (per paycheck) or monthly. */
+function payForm() {
+  const wrap = h('div');
+  const isSet = state.incomeCents > 0;
+  let biweekly = state.paycheckCents != null || !isSet; // new users start on biweekly
+  const saved = () => (state.paycheckCents != null) === biweekly;
+  const initial = () => {
+    if (!state.incomeCents) return '';
+    if (biweekly) return centsToInput(state.paycheckCents ?? Math.round((state.incomeCents * 12) / 26));
+    return centsToInput(state.incomeCents);
+  };
+  function draw(value, error) {
+    const input = h('input', { type: 'text', inputmode: 'decimal', autocomplete: 'off', placeholder: '0.00', value });
+    const tab = (on, label) => h('button', { type: 'button', class: 'seg-tab', 'aria-pressed': biweekly === on ? 'true' : 'false',
+      onClick: () => { if (biweekly !== on) { biweekly = on; draw(initial()); } } }, label);
+    const hint = biweekly
+      ? 'Take-home pay per paycheck. Each week counts half a paycheck, so weeks between paydays aren’t empty.'
+      : 'The same amount is used for every month.';
+    wrap.replaceChildren(h('form', { class: 'form card', novalidate: true, onSubmit: async (e) => {
+      e.preventDefault();
+      const cents = parseCents(input.value === '' ? '0' : input.value);
+      if (cents == null || cents < 0) return draw(input.value, 'Enter an amount like 2000 or 2000.00');
+      try {
+        await (biweekly ? setPaycheck(cents) : setIncome(cents));
+      } catch (err) {
+        return draw(input.value, err.message);
+      }
+      toast(biweekly ? `Paycheck: ${formatCents(cents)} every 2 weeks` : `Income set to ${formatCents(cents)} a month`);
+      draw(cents ? centsToInput(cents) : '');
+    } },
+      h('div', { class: 'seg-tabs period-toggle pay-toggle', role: 'group', 'aria-label': 'How often you’re paid' }, tab(true, 'Every 2 weeks'), tab(false, 'Monthly')),
+      field(biweekly ? 'Paycheck ($)' : 'Monthly income ($)', input, error, hint),
+      isSet && !saved() && h('p', { class: 'hint' }, 'Filled in from your current income. Change it to your actual amount, then save.'),
+      biweekly && saved() && state.paycheckCents > 0 && h('p', { class: 'hint' }, `That’s ${formatCents(Math.round(state.paycheckCents / 2))} a week, or ${formatCents(paycheckToMonthly(state.paycheckCents))} in an average month.`),
+      h('button', { type: 'submit', class: 'btn primary' }, biweekly ? 'Save paycheck' : 'Save income')));
+  }
+  draw(initial());
+  return wrap;
+}
+
 /** When tracking started: nothing monthly counts before it, and savings count from it. */
 function startDateForm() {
   const wrap = h('div');
@@ -133,7 +173,7 @@ function startDateForm() {
       toast(`Tracking since ${shortDate(input.value)}`);
       draw();
     } },
-      field('Tracking since', input, error, 'The day you started using the app. Earlier weeks and months don’t count your monthly income or bills, and your savings bar counts from this day.'),
+      field('Tracking since', input, error, 'The day you started using the app. Earlier weeks and months don’t count your pay or bills, and your savings bar counts from this day.'),
       h('button', { type: 'submit', class: 'btn primary' }, 'Save date')));
   }
   draw();
@@ -144,14 +184,7 @@ export function settingsView() {
   return h('div', { class: 'view' },
     topbar('More'),
     moreTabs('settings'),
-    moneyForm({
-      label: 'Monthly income ($)',
-      hint: 'The same amount is used for every month.',
-      button: 'Save income',
-      initialCents: state.incomeCents,
-      save: setIncome,
-      done: (c) => `Income set to ${formatCents(c)}`,
-    }),
+    payForm(),
     moneyForm({
       label: 'Monthly set-aside ($)',
       hint: 'Put aside every month before you budget. Your “left to spend” is income minus this. Leave blank or 0 for none.',

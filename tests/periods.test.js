@@ -7,7 +7,7 @@ import {
 } from '../js/totals.js';
 import { defaultCategories } from '../js/categories.js';
 import { validateIncome } from '../js/expenses.js';
-import { savedBetween, savingsProgress } from '../js/totals.js';
+import { savingsProgress, paycheckToMonthly } from '../js/totals.js';
 
 const cats = defaultCategories();
 const exp = (date, amountCents, categoryId = 'cat-groceries') => ({ id: `${date}-${amountCents}`, date, amountCents, categoryId });
@@ -172,9 +172,10 @@ test('before tracking started, monthly income, set-aside and fixed bills do not 
   assert.equal(oct.fixedTotal, 0);
   assert.equal(oct.savingsGoal, 0);
   assert.equal(oct.beforeStart, true);
-  const nov = monthSummary({ ...data, month: '2026-11' }); // the start month counts in full
-  assert.equal(nov.income, 310000);
-  assert.equal(nov.fixedTotal, 260000);
+  const nov = monthSummary({ ...data, month: '2026-11' }); // Nov 15-30: 16 of 30 days
+  assert.equal(nov.partialStart, true);
+  assert.equal(nov.income, Math.round(310000 * 16 / 30));
+  assert.equal(nov.fixedTotal, Math.round(260000 * 16 / 30));
   assert.equal(nov.beforeStart, false);
   const weekBefore = periodSummary({ ...data, kind: 'week', anchor: '2026-11-10' }); // Nov 8-14
   assert.equal(weekBefore.income, 0);
@@ -182,22 +183,59 @@ test('before tracking started, monthly income, set-aside and fixed bills do not 
   const weekOf = periodSummary({ ...data, kind: 'week', anchor: '2026-11-15' }); // Nov 15-21
   assert.equal(weekOf.fixedTotal, 60000);
   const year = periodSummary({ ...data, kind: 'year', anchor: '2026-06-01' });
-  assert.equal(year.income, 310000 * 2); // Nov + Dec only
+  assert.equal(year.income, Math.round(310000 * 16 / 30) + 310000); // from Nov 15, then all of Dec
 });
 
-test('running savings: income minus spending, day by day, since tracking started', () => {
-  const data = {
-    incomeCents: 310000, // 100.00 a day in December
-    fixed: [{ id: 'm', name: 'Mortgage', amountCents: 155000, categoryId: 'cat-utilities', startMonth: '2026-01' }], // 50.00 a day
-    expenses: [exp('2026-12-02', 3000), exp('2026-12-20', 999999)],
-    incomes: [inc('2026-12-03', 2000), { id: 'r', amountCents: 500, description: 'Refund', date: '2026-12-04', categoryId: 'cat-groceries' }],
-  };
-  // Dec 1-10: 10 days x (100 - 50) = 500.00, - 30.00 spent + 20.00 extra + 5.00 refund = 495.00
-  assert.equal(savedBetween({ from: '2026-12-01', to: '2026-12-10', ...data }), 49500);
-  const p = savingsProgress({ startDate: '2026-12-01', today: '2026-12-10', ...data });
-  assert.equal(p.saved, 49500);
-  assert.equal(p.thisWeek, 25000); // week of Dec 6-10: 5 days x 50.00, nothing else
-  // Overspending pulls the running total down.
-  assert.ok(savingsProgress({ startDate: '2026-12-01', today: '2026-12-20', ...data }).saved < 0);
-  assert.deepEqual(savingsProgress({ startDate: '2026-12-11', today: '2026-12-10', ...data }), { saved: 0, thisWeek: 0 });
+const saveData = {
+  incomeCents: 590000, savingsGoalCents: 50000, categories: cats,
+  fixed: [{ id: 'm', name: 'Mortgage', amountCents: 260000, categoryId: 'cat-utilities', startMonth: '2026-01' }],
+  expenses: [exp('2026-11-28', 777700), exp('2026-11-30', 12000), exp('2026-12-03', 20000), exp('2026-12-10', 30000), exp('2026-12-18', 25000)],
+  incomes: [inc('2026-12-05', 25000), { id: 'r', amountCents: 500, description: 'Refund', date: '2026-12-08', categoryId: 'cat-groceries' }],
+};
+const weekView = (anchor, startDate) => periodSummary({ ...saveData, kind: 'week', anchor, startDate });
+
+test('savings bar = every finished week\'s Left to spend + set-aside, to the cent', () => {
+  const startDate = '2026-11-29';
+  const p = savingsProgress({ startDate, today: '2026-12-23', ...saveData });
+  const done = ['2026-11-29', '2026-12-06', '2026-12-13'].map((w) => weekView(w, startDate));
+  assert.equal(p.weeks, 3);
+  assert.equal(p.saved, done.reduce((t, s) => t + s.remaining + s.savingsGoal, 0));
+  const now = weekView('2026-12-23', startDate);
+  assert.equal(p.thisWeek, now.remaining + now.savingsGoal); // shown separately, not in the total
+  // Saturday is still "this week"; on Sunday it joins the total.
+  assert.equal(savingsProgress({ startDate, today: '2026-12-26', ...saveData }).saved, p.saved);
+  assert.equal(savingsProgress({ startDate, today: '2026-12-27', ...saveData }).saved, p.saved + p.thisWeek);
+});
+
+test('an overspent week lowers the savings total', () => {
+  const at = (expenses) => savingsProgress({ startDate: '2026-11-29', today: '2026-12-23', ...saveData, expenses }).saved;
+  assert.equal(at([...saveData.expenses, exp('2026-12-15', 200000)]), at(saveData.expenses) - 200000);
+});
+
+test('starting mid-week counts only the days from the start date, across a year end too', () => {
+  const s = weekView('2026-12-02', '2026-12-03'); // Thu Dec 3 - Sat Dec 5: 3 of 7 days
+  assert.equal(s.partialStart, true);
+  assert.equal(s.baseIncome, Math.round(Math.round(590000 * 12 / 52) * 3 / 7));
+  assert.equal(s.variableTotal, 20000); // Nov 30 is before the start
+  assert.ok(weekView('2027-01-01', '2027-01-01').baseIncome > 0); // week mostly in December
+  assert.deepEqual(savingsProgress({ startDate: '2026-12-11', today: '2026-12-10', ...saveData }), { saved: 0, thisWeek: 0, weeks: 0, finished: [], current: null });
+});
+
+test('biweekly pay: half a paycheck a week, 26 a year, 26/12 in a month', () => {
+  const pay = { ...base, paycheckCents: 200000, incomeCents: paycheckToMonthly(200000) };
+  assert.equal(pay.incomeCents, 433333);
+  const wk = (anchor, more = {}) => periodSummary({ ...pay, ...more, kind: 'week', anchor }).baseIncome;
+  assert.equal(wk('2026-12-02'), 100000);
+  assert.equal(wk('2026-12-09'), 100000); // same every week, payday or not
+  assert.equal(wk('2026-12-02', { startDate: '2026-12-03' }), Math.round(200000 * 3 / 14)); // starts Thursday
+  assert.equal(wk('2026-11-18', { startDate: '2026-12-03' }), 0);
+  assert.equal(monthSummary({ ...pay, month: '2026-12' }).baseIncome, 433333);
+  assert.equal(periodSummary({ ...pay, kind: 'year', anchor: '2026-05-01' }).baseIncome, 5200000);
+});
+
+test('weekly leftover = paycheck share + extra income - fixed - spending, and the weeks add up', () => {
+  const p = savingsProgress({ startDate: '2026-11-29', today: '2026-12-23', ...saveData, paycheckCents: 270000, incomeCents: paycheckToMonthly(270000) });
+  const first = p.finished[0]; // Nov 29 - Dec 5: 1350 pay + 250 extra - 600 mortgage - 320 spent
+  assert.deepEqual([first.income, first.spent, first.leftover], [160000, 92000, 68000]);
+  assert.equal(p.saved, p.finished.reduce((t, w) => t + w.income - w.spent, 0));
 });

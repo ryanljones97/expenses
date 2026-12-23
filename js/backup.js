@@ -5,8 +5,9 @@ import { assignColorSlots, cleanName, COLOR_SLOTS } from './categories.js';
 
 export const BACKUP_APP = 'expense-tracker';
 // v2 adds extra income, balances and skipped months; v3 adds the tracking start
-// date, the savings goal and refund categories. Older files still import.
-export const BACKUP_VERSION = 3;
+// date, the savings goal and refund categories; v4 adds biweekly pay. Older files
+// still import.
+export const BACKUP_VERSION = 4;
 
 /** data: { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances } */
 export function buildBackup(data, now = new Date()) {
@@ -16,7 +17,7 @@ export function buildBackup(data, now = new Date()) {
     exportedAt: now.toISOString(),
     currency: 'USD',
     settings: {
-      incomeCents: data.incomeCents, savingsGoalCents: data.savingsGoalCents,
+      incomeCents: data.incomeCents, paycheckCents: data.paycheckCents ?? null, savingsGoalCents: data.savingsGoalCents,
       startDate: data.startDate ?? null, savingsTargetCents: data.savingsTargetCents ?? 0,
     },
     categories: data.categories,
@@ -69,6 +70,8 @@ export function parseBackup(text) {
   if (!isCents(incomeCents) || incomeCents < 0) fail('Income must be whole cents (0 or more).');
   if (!isCents(savingsGoalCents) || savingsGoalCents < 0) fail('Savings goal must be whole cents (0 or more).');
   if (savingsGoalCents > incomeCents) fail('Savings goal is more than income.');
+  const paycheckCents = s.paycheckCents ?? null;
+  if (paycheckCents != null && (!isCents(paycheckCents) || paycheckCents < 0)) fail('The paycheck must be whole cents (0 or more).');
   const startDate = s.startDate ?? null;
   if (startDate != null && !isISODate(startDate)) fail('The tracking start date must be YYYY-MM-DD.');
   const savingsTargetCents = s.savingsTargetCents ?? 0;
@@ -156,7 +159,7 @@ export function parseBackup(text) {
   });
 
   return {
-    incomeCents, savingsGoalCents, startDate, savingsTargetCents,
+    incomeCents, paycheckCents, savingsGoalCents, startDate, savingsTargetCents,
     categories, expenses, fixed, incomes, balances, exportedAt: optStr(raw.exportedAt),
   };
 }

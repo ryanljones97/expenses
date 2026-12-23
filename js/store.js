@@ -4,11 +4,12 @@ import * as db from './db.js';
 import {
   defaultCategories, addCategory, renameCategory, moveCategory, deleteCategory, makeId, assignColorSlots, cleanName,
 } from './categories.js';
-import { currentMonth, shiftMonth, todayISO, PERIODS } from './totals.js';
+import { currentMonth, shiftMonth, todayISO, PERIODS, paycheckToMonthly } from './totals.js';
 import { assertCents } from './money.js';
 
 export const state = {
-  incomeCents: 0,
+  incomeCents: 0, // per month (the monthly average when paid biweekly)
+  paycheckCents: null, // set = paid every 2 weeks, this much each time
   savingsGoalCents: 0,
   categories: [],
   expenses: [],
@@ -44,7 +45,7 @@ export async function load() {
       settings: { put: [{ key: 'seeded', value: true }] },
     });
   }
-  const [income, goal, lastBackupAt, oldScanKey, stored, expenses, fixed, incomes, balances, startDate, target] = await Promise.all([
+  const [income, goal, lastBackupAt, oldScanKey, stored, expenses, fixed, incomes, balances, startDate, target, paycheck] = await Promise.all([
     db.getSetting('incomeCents', 0),
     db.getSetting('savingsGoalCents', 0),
     db.getSetting('lastBackupAt', null),
@@ -56,6 +57,7 @@ export async function load() {
     db.getAll('balances'),
     db.getSetting('startDate', null),
     db.getSetting('savingsTargetCents', 0),
+    db.getSetting('paycheckCents', null),
   ]);
   // Categories saved before colours existed get one now (once).
   const categories = assignColorSlots(stored);
@@ -70,6 +72,7 @@ export async function load() {
   }
 
   state.incomeCents = income;
+  state.paycheckCents = paycheck;
   state.savingsGoalCents = goal;
   state.lastBackupAt = lastBackupAt;
   state.categories = categories;
@@ -105,8 +108,19 @@ export async function setSavingsTarget(cents) {
 export async function setIncome(cents) {
   assertCents(cents);
   if (cents < state.savingsGoalCents) throw new Error('Income can’t be less than your savings goal. Lower the goal first.');
-  await db.setSetting('incomeCents', cents);
+  await db.write({ settings: { put: [{ key: 'incomeCents', value: cents }], del: ['paycheckCents'] } });
   state.incomeCents = cents;
+  state.paycheckCents = null;
+}
+
+/** Paid every 2 weeks. Also keeps the monthly average, used for the forecast. */
+export async function setPaycheck(cents) {
+  assertCents(cents);
+  const monthly = paycheckToMonthly(cents);
+  if (monthly < state.savingsGoalCents) throw new Error('That’s less than your monthly set-aside. Lower the set-aside first.');
+  await db.write({ settings: { put: [{ key: 'incomeCents', value: monthly }, { key: 'paycheckCents', value: cents }] } });
+  state.incomeCents = monthly;
+  state.paycheckCents = cents;
 }
 
 export async function setSavingsGoal(cents) {
@@ -243,8 +257,8 @@ export async function deleteBalance(id) {
 
 /** Plain copy of everything a backup contains. */
 export function snapshot() {
-  const { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances, startDate, savingsTargetCents } = state;
-  return { incomeCents, savingsGoalCents, categories, expenses, fixed, incomes, balances, startDate, savingsTargetCents };
+  const { incomeCents, paycheckCents, savingsGoalCents, categories, expenses, fixed, incomes, balances, startDate, savingsTargetCents } = state;
+  return { incomeCents, paycheckCents, savingsGoalCents, categories, expenses, fixed, incomes, balances, startDate, savingsTargetCents };
 }
 
 export async function markBackedUp() {
@@ -261,6 +275,7 @@ export async function replaceAll(data) {
   await db.write({
     settings: { put: [
       { key: 'incomeCents', value: data.incomeCents },
+      { key: 'paycheckCents', value: data.paycheckCents ?? null },
       { key: 'savingsGoalCents', value: data.savingsGoalCents },
       { key: 'seeded', value: true },
       ...(data.startDate ? [{ key: 'startDate', value: data.startDate }] : []),

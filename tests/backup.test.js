@@ -167,3 +167,10 @@ test('delete by date range: inclusive at both ends; open ends mean no limit; fix
   assert.equal(entriesBetween(data).expenses.length, 3);
   assert.ok(!('fixed' in entriesBetween(data)));
 });
+
+test('v4 backup keeps biweekly pay; older files import as monthly', () => {
+  assert.equal(parseBackup(json(buildBackup({ ...sample(), paycheckCents: 270000 }))).paycheckCents, 270000);
+  assert.equal(parseBackup(json(buildBackup(sample()))).paycheckCents, null);
+  const bad = buildBackup(sample()); bad.settings.paycheckCents = 1.5;
+  assert.throws(() => parseBackup(json(bad)), /paycheck/);
+});

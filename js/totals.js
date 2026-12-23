@@ -169,6 +169,11 @@ export function monthSlices(start, end) {
   return slices;
 }
 
+/** A biweekly paycheck as an average month: 26 paychecks a year ÷ 12. */
+export function paycheckToMonthly(paycheckCents) {
+  return Math.round((paycheckCents * 26) / 12);
+}
+
 /** A monthly amount as a steady weekly figure: × 12 months ÷ 52 weeks. */
 export function weeklyAmount(cents) {
   return Math.round((cents * 12) / 52);
@@ -188,37 +193,45 @@ export function prorate(cents, slice) {
  *   weekly amount (monthly × 12 ÷ 52), the same every week; the week belongs to
  *   the month holding most of its days (for start/stop and skipped months).
  *
- *   income    = monthly income (for the period) + extra income in the period
+ *   income    = regular pay (for the period) + extra income in the period
  *   spendable = income - savings goal (for the period)
  *   remaining = spendable - spent       (what's left to spend; drives the colour)
  *   saved     = income - spent          (what you actually keep)
  */
 export function periodSummary({
   kind = 'month', anchor, incomeCents, savingsGoalCents = 0, categories, expenses, fixed = [], incomes = [],
+  paycheckCents = null, // paid every 2 weeks: this much per paycheck (incomeCents is then its monthly average)
   startDate = null, // "YYYY-MM-DD": monthly amounts don't count before the month tracking started
 }) {
   assertCents(incomeCents);
   assertCents(savingsGoalCents);
   const range = periodRange(kind, anchor);
+  // In the week/month/year tracking started, only days from the start date count.
+  const beforeStart = !!startDate && range.end < startDate;
+  const from = countedFrom(range, startDate);
+  const partialStart = from > range.start;
   const slices = monthSlices(range.start, range.end);
-  const inRange = (iso) => iso >= range.start && iso <= range.end;
+  const liveSlices = beforeStart ? [] : monthSlices(from, range.end);
+  const inRange = (iso) => iso >= from && iso <= range.end;
   const ordered = [...categories].sort((a, b) => a.order - b.order);
 
   // How much of a monthly amount counts in this period. `counts(month)` says
   // whether it applies in a given month (fixed items start, stop and skip).
   const weekMonth = kind === 'week' ? slices.reduce((a, b) => (b.covered > a.covered ? b : a)).month : null;
   // Before tracking started, monthly amounts (income, set-aside, fixed) don't count.
-  const startMonth = startDate ? monthOf(startDate) : null;
-  const live = (m) => !startDate || (m >= startMonth && (kind !== 'week' || range.end >= startDate));
+  const liveDays = liveSlices.reduce((t, sl) => t + sl.covered, 0);
   const share = (cents, counts = () => true) => (kind === 'week'
-    ? (counts(weekMonth) && live(weekMonth) ? weeklyAmount(cents) : 0)
-    : slices.reduce((t, sl) => t + (counts(sl.month) && live(sl.month) ? prorate(cents, sl) : 0), 0));
-  const appliesIn = (counts) => (kind === 'week'
-    ? counts(weekMonth) && live(weekMonth)
-    : slices.some((sl) => counts(sl.month) && live(sl.month)));
+    ? (counts(weekMonth) ? Math.round((weeklyAmount(cents) * liveDays) / 7) : 0)
+    : liveSlices.reduce((t, sl) => t + (counts(sl.month) ? prorate(cents, sl) : 0), 0));
+  const appliesIn = (counts) => !beforeStart && (kind === 'week' ? counts(weekMonth) : liveSlices.some((sl) => counts(sl.month)));
 
   // Income: the monthly amount for the period, plus extra (ad-hoc) income dated in it.
-  const baseIncome = share(incomeCents);
+  // Biweekly pay is spread evenly: half a paycheck a week, 26 paychecks a year.
+  const biweekly = paycheckCents != null;
+  let baseIncome;
+  if (biweekly && kind === 'week') baseIncome = beforeStart ? 0 : Math.round((paycheckCents * liveDays) / 14);
+  else if (biweekly && kind === 'year' && !beforeStart && !partialStart) baseIncome = paycheckCents * 26;
+  else baseIncome = share(incomeCents);
   // Income with a category is a refund/return: it lowers that category's spending instead.
   const byNewest = (a, b) => b.date.localeCompare(a.date) || (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
   const extraIncomes = incomes.filter((i) => inRange(i.date) && !i.categoryId).sort(byNewest);
@@ -277,7 +290,8 @@ export function periodSummary({
     ...range,
     label: periodLabel(range),
     weekly: kind === 'week', // monthly amounts shown as a weekly equivalent
-    beforeStart: !!startDate && range.end < startDate,
+    beforeStart,
+    partialStart, // tracking started partway through this period
     income,
     baseIncome,
     extraIncomes,
@@ -303,31 +317,33 @@ export function periodSummary({
 }
 
 /**
- * Money kept between two dates (inclusive): monthly income minus fixed bills,
- * counted day by day, plus extra income and refunds, minus variable spending.
- * Negative when you spent more than came in.
+ * First day that counts in a period: the start date when tracking began partway
+ * through it, otherwise the period's first day.
  */
-export function savedBetween({ from, to, incomeCents, fixed = [], expenses = [], incomes = [] }) {
-  if (!from || !to || to < from) return 0;
-  let total = 0;
-  for (const sl of monthSlices(from, to)) {
-    const fixedMonth = fixed.filter((f) => fixedCountsIn(f, sl.month)).reduce((t, f) => t + f.amountCents, 0);
-    total += prorate(incomeCents, sl) - prorate(fixedMonth, sl);
-  }
-  const within = (d) => d >= from && d <= to;
-  for (const i of incomes) if (within(i.date)) total += i.amountCents; // extra income and refunds
-  for (const e of expenses) if (within(e.date)) total -= e.amountCents;
-  return total;
+export function countedFrom(range, startDate) {
+  return startDate && startDate > range.start && startDate <= range.end ? startDate : range.start;
 }
 
-/** Running savings since tracking started, and this week's change. */
+/**
+ * Running savings = every FINISHED week's leftover since tracking started,
+ * added up. A week's leftover is its Week view "Left to spend" + set-aside
+ * (income - spending), from the same periodSummary, so the two always agree.
+ * An overspent week is negative and pulls the total down.
+ * `thisWeek` is the current week's leftover so far; it joins `saved` once the
+ * week (Sunday-Saturday) is over.
+ */
 export function savingsProgress({ startDate, today = todayISO(), ...data }) {
-  if (!startDate || today < startDate) return { saved: 0, thisWeek: 0 };
-  const wk = weekStart(today);
-  return {
-    saved: savedBetween({ from: startDate, to: today, ...data }),
-    thisWeek: savedBetween({ from: wk > startDate ? wk : startDate, to: today, ...data }),
+  if (!startDate || today < startDate) return { saved: 0, thisWeek: 0, weeks: 0, finished: [], current: null };
+  const summary = (anchor) => periodSummary({ kind: 'week', anchor, startDate, ...data });
+  const current = weekStart(today);
+  const week = (w) => {
+    const s = summary(w);
+    return { start: w, label: s.label, income: s.income, spent: s.totalSpent, leftover: s.saved };
   };
+  const finished = [];
+  for (let w = weekStart(startDate); w < current; w = addDays(w, 7)) finished.push(week(w));
+  const now = week(current);
+  return { saved: finished.reduce((t, w) => t + w.leftover, 0), thisWeek: now.leftover, weeks: finished.length, finished, current: now };
 }
 
 /** One calendar month ("YYYY-MM"). Kept for callers and tests that think in months. */

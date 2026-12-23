@@ -166,7 +166,7 @@ export function mainView() {
   const s = periodSummary({
     kind: state.period,
     anchor: state.anchor,
-    incomeCents: state.incomeCents,
+    incomeCents: state.incomeCents, paycheckCents: state.paycheckCents,
     savingsGoalCents: state.savingsGoalCents,
     categories: state.categories,
     expenses: state.expenses,
@@ -192,9 +192,12 @@ export function mainView() {
         h('span', { class: 'badge' }, STATUS_TEXT[s.status])),
       h('strong', { class: 'big' }, formatCents(s.remaining))),
     s.status === 'over' && h('p', { class: 'over-banner', role: 'alert' }, `Over budget by ${formatCents(-s.remaining)}`),
-    s.weekly && h('p', { class: 'prorate-note' }, 'Monthly amounts (income, set-aside, fixed) are shown as a weekly amount: × 12 ÷ 52, the same every week.'),
-    s.beforeStart && h('p', { class: 'prorate-note' }, `This is before you started tracking (${shortDate(state.startDate)}), so monthly income, set-aside and bills aren’t counted.`),
-    state.incomeCents === 0 && h('a', { class: 'hint-link', href: '#/settings' }, 'Set your monthly income →'));
+    s.weekly && h('p', { class: 'prorate-note' }, state.paycheckCents != null
+      ? 'Income counts half a paycheck each week. Set-aside and fixed bills are monthly amounts shown weekly: × 12 ÷ 52.'
+      : 'Monthly amounts (income, set-aside, fixed) are shown as a weekly amount: × 12 ÷ 52, the same every week.'),
+    s.partialStart && h('p', { class: 'prorate-note' }, `You started tracking on ${shortDate(state.startDate)}, so this ${periodWord()} only counts from that day.`),
+    s.beforeStart && h('p', { class: 'prorate-note' }, `This is before you started tracking (${shortDate(state.startDate)}), so your pay, set-aside and bills aren’t counted.`),
+    state.incomeCents === 0 && h('a', { class: 'hint-link', href: '#/settings' }, 'Set your paycheck →'));
 
   const rows = s.byCategory.map(({ category, total, count }) =>
     h('li', {},

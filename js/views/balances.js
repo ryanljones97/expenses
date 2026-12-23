@@ -81,7 +81,7 @@ function forecastCard(f, series, p) {
   const line = (label, cents, cls = '') => h('div', { class: `kv ${cls}` }, h('span', {}, label), h('strong', {}, signed(cents)));
   // The budget math, step by step, so the forecast is easy to check.
   const breakdown = h('div', { class: 'plan' },
-    line('Monthly income', p.income),
+    line(state.paycheckCents != null ? 'Pay (average month)' : 'Monthly income', p.income),
     p.extra !== 0 && line('Extra income (typical)', p.extra),
     line('Fixed bills', -p.fixed),
     line('Spending (typical)', -p.variable),
